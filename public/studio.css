@@ -503,3 +503,10 @@ button.image-hit-visual:hover{box-shadow:inset 0 0 0 2px var(--accent)}
 .mechanism-stages span{background:var(--atlas-ground);border-bottom:2px solid var(--atlas-rule);padding:6px;border-radius:5px;font-size:.76rem}
 .atlas-finding-list{display:grid;gap:8px;margin:9px 0}
 .atlas-finding-list article{padding:9px}
+
+.plate-review-list{display:grid;gap:.6rem}
+.plate-review-row{display:grid;grid-template-columns:4rem minmax(8rem,1fr) minmax(6rem,.6fr) minmax(8rem,1fr);gap:.65rem;align-items:center;padding:.6rem;border:1px solid var(--edge);border-radius:var(--radius,10px)}
+.plate-review-row img{width:4rem;height:4rem;object-fit:contain}
+.plate-review-row strong{display:block;overflow-wrap:anywhere;font-size:.82rem}
+.plate-review-row .field{min-width:0}
+@media(max-width:660px){.plate-review-row{grid-template-columns:4rem minmax(0,1fr)}}

@@ -1,4 +1,4 @@
-import {button,checks,esc,field,htmlUrl,link,stamp,table,types} from './ui.js';
+import {button,checks,esc,field,formatDate,htmlUrl,link,stamp,table,types} from './ui.js';
 import {bookAttribute,groupBy,groupFields} from './atlas-data.js';
 import {caseDimensions,caseTags,casesForFeature,codeDimension,cooccurrences,compareCases,crossCaseConfig} from './cross-case-data.js';
 import {demoCaseData,demoImage} from './cross-case-demo.js';
@@ -236,6 +236,24 @@ export function crossEvidence(s,t,result,demo){
     }).join('');
 }
 
+function comparisonPlans(s,t,result){
+  const active=t.get(s.crossActivePlan);
+  const plans=t.all('comparisonPlan').slice().reverse();
+  const runs=t.all('comparisonRun').slice().reverse();
+  const href=(kind,id)=>t.api+'/export/'+kind+'?id='+encodeURIComponent(id);
+  return '<section class="card cross-card"><div class="card-head"><h2>比较方案</h2>'+
+    (result.samples.length>=2?'<div class="actions">'+button('保存新方案','save-plan','bookmark','primary')+
+      (active?button('更新 '+active.title,'save-plan','square-pen','',active.id):'')+'</div>':'')+'</div>'+
+    '<p class="small muted">保存选书与筛选条件。每次重跑按当前复核数据计算，并另存一份结果快照。</p>'+
+    (plans.length?table(['方案','比较范围','操作'],plans.map(plan=>[esc(plan.title),
+      esc(plan.books.map(t.bookName).join(' / ')+' · '+(plan.part||'全部部位')+' · '+plan.phase),
+      '<div class="actions">'+button('重跑 '+plan.title,'run-plan','rotate-ccw','',plan.id)+link('导出方案 JSON',href('comparison-plan',plan.id))+'</div>'])):'')+
+    (runs.length?'<details open><summary>结果快照 · '+runs.length+' 次</summary>'+table(['运行时间','方案与样本','导出'],runs.map(run=>[
+      esc(formatDate(run.created,true)),esc(run.title+' · '+run.books.length+' 本 · '+run.manuals.length+' 个变量'),
+      '<div class="actions">'+link('结果 CSV',href('comparison-run',run.id)+'&format=csv')+link('结果 JSON',href('comparison-run',run.id))+'</div>'
+    ]))+'</details>':'')+'</section>';
+}
+
 export function crossView(s,t,key){
   const input=crossCaseInput(s,t,key), result=compareCases(input,input.config);
   const tools=input.demo?demoTools(t,input):t;
@@ -247,7 +265,7 @@ export function crossView(s,t,key){
     button('视觉差异矩阵','cross-panel','grid-3x3',display==='matrix'?'primary':'ghost','matrix')+'</div></div>'+
     (input.demo?'<div class="statusline">模拟演示 · 图书、图版与编码均为独立示例，不写入研究档案。</div>':'')+
     (result.samples.length===1?'<p class="small muted">单样本证据已展开。加入第二本后可检查共性与差异。</p>':'')+'</section>';
-  const content=scope+(result.samples.length?
+  const content=scope+(input.demo?'':comparisonPlans(s,t,result))+(result.samples.length?
     (display==='matrix'?matrix(result,displayState,tools,input.demo):network(result,displayState,input.demo))+
     photoPanels(result,displayState,tools,input.demo)+signals(result,tools,input.demo)+combinations(result,input.demo):'');
   return {content,side:crossEvidence(s,tools,result,input.demo),result,demo:input.demo};

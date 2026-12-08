@@ -12,7 +12,7 @@ import {configuration, searchResources, searchBookImages, completion, roles} fro
 import {downloadBookImage, normalizedISBN, previewableImage} from './domestic-images.mjs';
 import {comparisonDimension, comparisonDimensions, comparisonObservationStatuses} from '../public/comparison-dimensions.js';
 import {layers,subjects,groupFields,codingMatrix,chartRows,bookAttribute,mechanisms} from '../public/atlas-data.js';
-import {caseTags} from '../public/cross-case-data.js';
+import {caseTags,caseDimensions,compareCases,comparisonCSV} from '../public/cross-case-data.js';
 import {catalog as exhibitionCovers} from '../public/cover-study-catalog.js';
 import {collectionParts,collectionStates,physicalFields,physicalStates,profileFields,sequenceRoles,sequenceCategories,studyAreas} from '../public/book-study.js';
 
@@ -64,6 +64,10 @@ function brief(record){
   if(record.kind==='literature'){
     const {text,...summary}=record;
     return {...summary,hasText:!!text?.some(x=>x.text.trim())};
+  }
+  if(record.kind==='comparisonRun'){
+    const {rows,plates,...summary}=record;
+    return summary;
   }
   if(record.kind==='job'){
     const {context,...summary}=record;
@@ -182,7 +186,7 @@ function createRecord(p,kind,input,id){
   requireThat(fields[kind]&&!['project','asset','literature'].includes(kind),'记录类型不可直接创建');
   const previous=id?needs(p,id,kind):null;
   const data={...(previous?strip(previous):{}),...clean(kind,input)};
-  if(['book','resource','finding','comparison','chapter','output','atlasNode'].includes(kind)) requireThat(typeof data.title==='string'&&data.title,'请填写标题');
+  if(['book','resource','finding','comparison','comparisonPlan','chapter','output','atlasNode'].includes(kind)) requireThat(typeof data.title==='string'&&data.title,'请填写标题');
   if(['book','finding'].includes(kind)&&data.caseTags!==undefined){
     requireThat(Array.isArray(data.caseTags)&&data.caseTags.every(tag=>caseTags.includes(tag)),'案例标签无效');
     data.caseTags=[...new Set(data.caseTags)];
@@ -190,7 +194,10 @@ function createRecord(p,kind,input,id){
   if(kind==='book'){
     const existing=store.list(p,'book');
     data.isbn=String(data.isbn||'').replace(/[^0-9xX]/g,'').toUpperCase();
-    requireThat(!existing.some(b=>b.id!==id&&((data.isbn&&b.isbn===data.isbn)||(data.code&&b.code===data.code))),'样本编号或 ISBN 已存在',409);
+    const editionKey=b=>String(b.edition||'').normalize('NFKC').replace(/\s/g,'').toLowerCase();
+    requireThat(!existing.some(b=>b.id!==id&&((data.code&&b.code===data.code)||
+      (data.isbn&&b.isbn===data.isbn&&(!editionKey(data)||!editionKey(b)||editionKey(data)===editionKey(b))))),
+    '样本编号已存在，或同 ISBN 需要为各档案填写不同的版次／印次',409);
     data.progress||='待采集';
     if(input.study!==undefined)data.study=mergeBookStudy(p,id,input.study,previous?.study);
   }
@@ -226,6 +233,19 @@ function createRecord(p,kind,input,id){
       requireThat(analysis.book===book.id,'AI分析与书目不一致');
       data.analysis=analysis.id;data.origin='AI候选 / 人工摘录';
     }else data.origin='人工';
+  }
+  if(kind==='comparisonPlan'){
+    requireThat(data.title.length<=200,'比较方案名称过长');
+    requireThat(Array.isArray(data.books)&&data.books.length>=2&&data.books.length<=250&&new Set(data.books).size===data.books.length,
+      '请选择至少两本不同版本的图书');
+    data.books.forEach(id=>needs(p,id,'book'));
+    requireThat(!data.part||types.includes(data.part),'图版部位无效');
+    requireThat(['预编码','正式编码'].includes(data.phase),'编码阶段无效');
+    requireThat(!data.dimension||caseDimensions.some(([key])=>key===data.dimension),'编码维度无效');
+    requireThat(typeof (data.feature??'')==='string'&&(data.feature||'').length<=200,'视觉取值无效');
+    requireThat(data.filters&&!Array.isArray(data.filters)&&typeof data.filters==='object'&&Object.entries(data.filters).every(
+      ([key,value])=>groupFields.some(([field])=>field===key)&&typeof value==='string'&&value.length<=500),'出版属性筛选无效');
+    requireThat(['book','category'].includes(data.axis)&&['matrix','network'].includes(data.panel),'比较视图无效');
   }
   if(kind==='comparison') validateComparison(p,data);
   if(['finding','chapter','output'].includes(kind)) data.evidence=evidence(p,data.evidence||[],id);
@@ -279,9 +299,24 @@ function createRecord(p,kind,input,id){
 }
 
 const assetCategory=name=>{
-  const patterns=[['封面',/COV[-_]?F|封面|front/i],['封底',/COV[-_]?B|封底|back/i],['书脊',/SPINE|书脊/i],['环衬',/\bEND\b|环衬/i],['扉页',/(^|[_ -])TP([_. -]|$)|扉页/i],['版权页',/(^|[_ -])CP([_. -]|$)|版权/i],['目录',/TOC|目录/i],['章首页',/(^|[_ -])CH\d*([_. -]|$)|章首页/i],['跨页',/(^|[_ -])SP\d*([_. -]|$)|跨页/i],['地图',/MAP|地图/i],['文献',/DOC|文献/i],['信息图',/INFO|信息图/i],['材料',/MAT|材料/i],['装订',/BIND|装订/i],['插图',/插图|ILL\d/i]];
+  const patterns=[['封面',/COV[-_]?F|封面|front/i],['封底',/COV[-_]?B|封底|back/i],['书脊',/SPINE|书脊/i],['环衬',/\bEND\b|环衬/i],['扉页',/(^|[_ -])TP([_. -]|$)|扉页/i],['版权页',/(^|[_ -])CP([_. -]|$)|版权/i],['目录',/TOC|目录/i],['章首页',/(^|[_ -])CH\d*([_. -]|$)|章首页/i],['跨页',/(^|[_ -])SP\d*([_. -]|$)|跨页/i],['内页',/(^|[_ -])IN\d*([_. -]|$)|内页|正文/i],['地图',/MAP|地图/i],['文献',/DOC|文献/i],['信息图',/INFO|信息图/i],['材料',/MAT|材料/i],['装订',/BIND|装订/i],['插图',/插图|ILL\d/i]];
   return patterns.find(([,rx])=>rx.test(name))?.[0]||'待分类';
 };
+
+function plateMetadata(record,input){
+  const data={...strip(record),...clean('asset',input)};
+  requireThat(types.includes(data.category),'图像类别无效');
+  data.page??='';
+  requireThat(typeof data.page==='string'&&data.page.length<=160,'页码或位置无效');
+  requireThat(!data.unit||/^P[1-5]$/.test(data.unit),'预编码单元无效');
+  requireThat(Number.isFinite(Number(data.order)),'需要有效顺序');
+  if(data.annotations) requireThat(Array.isArray(data.annotations)&&data.annotations.length<=100&&data.annotations.every(validRegion),'无效的局部标注');
+  if(input.confirmCatalog===true){
+    requireThat(data.category!=='待分类'&&data.page,'确认前须填写部位及页码或位置');
+    data.cataloguedAt=now();
+  }else if(data.category!==record.category||data.page!==record.page)delete data.cataloguedAt;
+  return data;
+}
 
 async function storeAsset(p,book,image,name,category,origin){
   const {ext,thumbnail,width,height}=await imageInfo(image);
@@ -411,6 +446,61 @@ function statRows(m,manual,phase){
   return {n:scope.length,approved:eligible.length,missing:scope.length-eligible.length,freq,agreement,coverage:m.complete};
 }
 
+function bookBundle(p,id,res){
+  const book=needs(p,id,'book'), all=store.list(p);
+  const directly=all.filter(row=>row.book===id);
+  const directIds=new Set([id,...directly.map(row=>row.id)]);
+  const contextual=all.filter(row=>['comparison','comparisonPlan','comparisonRun','finding','atlasNode','output','chapter'].includes(row.kind)&&
+    [...(row.books||[]),...(row.evidence||[]),...(row.counterEvidence||[]),...(row.assets||[]),...(row.links||[])].some(key=>directIds.has(key)));
+  const relatedIds=new Set(contextual.flatMap(row=>[...(row.evidence||[]),...(row.counterEvidence||[]),...(row.variables||[])]));
+  const records=[book,...directly.filter(row=>row.kind!=='job'),...contextual,...all.filter(row=>
+    (row.kind==='review'&&directIds.has(row.coding))||
+    (row.kind==='manual'&&(relatedIds.has(row.id)||directly.some(ref=>ref.manual===row.id)))||
+    (row.kind==='literature'&&relatedIds.has(row.id)))];
+  const unique=[...new Map(records.map(row=>[row.id,row])).values()];
+  const filenames=new Map();
+  const zip=new JSZip();
+  const safe=value=>String(value||'').replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_').replace(/^\.+/,'').slice(0,100);
+  let n=0;
+  for(const row of unique){
+    if(!row.file)continue;
+    requireThat(/^[a-f0-9]{64}\.[a-z0-9]{1,10}$/.test(row.file),'原始文件标识异常',422);
+    const path=store.file(row.file);
+    requireThat(statSync(path,{throwIfNoEntry:false})?.isFile(),'缺少原始文件 · '+row.filename,422);
+    const dir=row.kind==='asset'?'原始图版/'+safe(row.category):'附件';
+    const extension=extname(row.file);
+    const label=safe(basename(row.filename||'',extname(row.filename||'')))||row.id;
+    const name=dir+'/'+String(++n).padStart(3,'0')+'_'+label+extension;
+    filenames.set(row.id,name);
+    zip.file(name,createReadStream(path),{compression:'STORE'});
+  }
+  const history=Object.fromEntries(unique.map(row=>[row.id,store.revisions(row.id)]).filter(([,versions])=>versions.length));
+  zip.file('研究材料.json',JSON.stringify({exportedAt:now(),book,files:Object.fromEntries(filenames),records:unique,history},null,2));
+  zip.file('图版清单.csv',csv([['文件','部位','页码或位置','编目核对时间','来源'],
+    ...directly.filter(row=>row.kind==='asset').map(row=>[filenames.get(row.id),row.category,row.page,row.cataloguedAt,
+      (row.origins||[]).map(origin=>origin.url).filter(Boolean).join(' / ')||row.note||''])]));
+  const filename=(safe(book.code)||'图书')+'-'+safe(book.title)+'-研究材料.zip';
+  res.writeHead(200,{'Content-Type':'application/zip','Content-Disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(filename),'Cache-Control':'no-store'});
+  const output=zip.generateNodeStream({streamFiles:true,compression:'DEFLATE'});
+  output.on('error',error=>res.destroy(error));
+  res.on('close',()=>{if(!res.writableFinished)output.destroy();});
+  output.pipe(res);
+}
+
+function runComparisonPlan(p,plan){
+  const m=metrics(p);
+  const result=compareCases({books:m.books,records:m.all,reviewed:Object.fromEntries(m.approved.map(row=>[row.id,row.approvedValue]))},
+    {...plan,ids:plan.books});
+  requireThat(result.samples.length>=2,'按当前筛选条件不足两本，请调整后重跑');
+  return store.put(p,'comparisonRun',{
+    title:plan.title,plan:plan.id,books:result.samples.map(book=>book.id),part:plan.part,
+    phase:plan.phase,dimension:plan.dimension,feature:plan.feature,filters:plan.filters,axis:plan.axis,panel:plan.panel,
+    manuals:result.manuals.map(({id,name,unit,version})=>({id,name,unit,version})),assets:result.report.flatMap(row=>row.assets.map(asset=>asset.id)),
+    plates:result.report.flatMap(row=>row.assets.map(({id,book,category,page,filename,origins})=>({id,book,category,page,filename,origins}))),
+    rows:comparisonCSV(result)
+  },undefined,{label:'运行比较方案 · '+plan.title});
+}
+
 async function backup(p,res){
   const rows=store.list(p);
   const history=Object.fromEntries(rows.map(r=>[r.id,store.revisions(r.id)]).filter(([,v])=>v.length));
@@ -428,9 +518,11 @@ async function restore(buffer){
   requireThat(ids.size===manifest.rows.length&&manifest.rows.every(r=>kinds.has(r.kind)),'备份记录无效');
   const mapLink=x=>ids.get(x)||x;
   const remap=data=>{
-    for(const key of ['book','manual','coding','analysis','chapter','asset','result','mergedInto']) if(data[key]) data[key]=mapLink(data[key]);
+    for(const key of ['book','manual','coding','analysis','chapter','asset','result','mergedInto','plan']) if(data[key]) data[key]=mapLink(data[key]);
     for(const key of ['books','assets','evidence','links','variables','counterEvidence']) if(Array.isArray(data[key])) data[key]=data[key].map(mapLink);
     if(data.codingSpec) data.codingSpec=remap(data.codingSpec);
+    if(Array.isArray(data.plates))data.plates=data.plates.map(row=>({...row,id:mapLink(row.id),book:mapLink(row.book)}));
+    if(Array.isArray(data.manuals))data.manuals=data.manuals.map(row=>({...row,id:mapLink(row.id)}));
     if(Array.isArray(data.observations)) data.observations=data.observations.map(remap);
     if(data.study){
       if(Array.isArray(data.study.sequence)) data.study.sequence=data.study.sequence.map(remap);
@@ -587,13 +679,7 @@ async function api(req,res,url){
     if(method==='PUT'){
       const input=await body(req);
       if(['asset','literature'].includes(rec.kind)){
-        const data={...strip(rec),...clean(rec.kind,input)};
-        if(rec.kind==='asset'){
-          requireThat(types.includes(data.category),'图像类别无效');
-          requireThat(!data.unit||/^P[1-5]$/.test(data.unit),'预编码单元无效');
-          requireThat(Number.isFinite(Number(data.order)),'需要有效顺序');
-          if(data.annotations) requireThat(Array.isArray(data.annotations)&&data.annotations.length<=100&&data.annotations.every(validRegion),'无效的局部标注');
-        }
+        const data=rec.kind==='asset'?plateMetadata(rec,input):{...strip(rec),...clean(rec.kind,input)};
         return send(res,store.put(p,rec.kind,data,key));
       }
       return send(res,createRecord(p,rec.kind,input,key));
@@ -635,6 +721,28 @@ async function api(req,res,url){
     }
     const book=needs(p,key,'book');
     return send(res,await storeAsset(p,book,file,name,assetCategory(name)),201);
+  }
+  if(entity==='plate-check'&&method==='PUT'){
+    const book=needs(p,key,'book');
+    const {plates}=await body(req);
+    requireThat(Array.isArray(plates)&&plates.length>0&&plates.length<=100,'每次核对 1–100 张图版');
+    const selected=store.transaction(()=>{
+      const ids=new Set();
+      const edits=plates.map(entry=>{
+        const asset=needs(p,entry?.id,'asset');
+        requireThat(asset.book===book.id&&!ids.has(asset.id),'图版所属图书或选中记录无效');
+        requireThat(entry.updated===asset.updated,'图版已在其他窗口更改，请重新打开核对清单',409);
+        ids.add(asset.id);
+        return [asset.id,plateMetadata(asset,{category:entry.category,page:entry.page,confirmCatalog:true})];
+      });
+      edits.forEach(([id,data])=>store.put(p,'asset',data,id));
+      store.activity(p,'核对图版 · '+book.title+' / '+edits.length+' 张');
+      return edits.length;
+    });
+    return send(res,{checked:selected});
+  }
+  if(entity==='comparison-plans'&&method==='POST'&&action==='run'){
+    return send(res,brief(runComparisonPlan(p,needs(p,key,'comparisonPlan'))),201);
   }
   if(entity==='book-images'){
     const book=needs(p,key,'book');
@@ -742,6 +850,13 @@ async function api(req,res,url){
   if(entity==='export'&&method==='GET'){
     const m=metrics(p);
     if(key==='backup') return backup(p,res);
+    if(key==='book-bundle')return bookBundle(p,url.searchParams.get('id'),res);
+    if(key==='comparison-plan'||key==='comparison-run'){
+      const snapshot=needs(p,url.searchParams.get('id'),key==='comparison-plan'?'comparisonPlan':'comparisonRun');
+      if(key==='comparison-run'&&url.searchParams.get('format')==='csv')
+        return download(res,csv(snapshot.rows),'ScholarSpace-比较结果.csv','text/csv; charset=utf-8');
+      return download(res,JSON.stringify(snapshot,null,2),key==='comparison-plan'?'ScholarSpace-比较方案.json':'ScholarSpace-比较结果.json','application/json; charset=utf-8');
+    }
     if(['atlas-matrix','atlas-findings','atlas-samples'].includes(key)){
       const q=url.searchParams;
       let rows;

@@ -6,19 +6,20 @@ import { resolve } from 'node:path';
 export const now = () => new Date().toISOString();
 export const sha = value => createHash('sha256').update(value).digest('hex');
 export const uid = () => randomUUID();
-export const kinds = new Set(['book','asset','resource','manual','coding','review','literature','finding','comparison','chapter','analysis','measurement','job','output','atlasNode']);
+export const kinds = new Set(['book','asset','resource','manual','coding','review','literature','finding','comparison','chapter','analysis','measurement','job','output','atlasNode','comparisonPlan','comparisonRun']);
 export const types = ['封面','封底','书脊','环衬','扉页','版权页','目录','章首页','跨页','内页','插图','地图','文献','信息图','材料','装订','待分类'];
 export const coverage = ['封面','封底','书脊','扉页','版权页','目录','章首页','跨页'];
 export const ruleVersion = 'visual-1.0';
 export const fields = {
   project: ['title','name','background','questions','object','scope','method','theory','outline','advisor','plan','target','pilotTarget'],
-  book: ['title','code','author','publisher','year','isbn','classCode','category','position','readers','designer','format','pages','binding','role','reason','source','progress','verification','level','pilotEnabled','fieldLog','pilotLog','study','caseTags'],
+  book: ['title','code','author','publisher','year','edition','isbn','classCode','category','position','readers','designer','format','pages','binding','role','reason','source','progress','verification','level','pilotEnabled','fieldLog','pilotLog','study','caseTags'],
   asset: ['category','page','note','order','annotations','unit'],
   resource: ['title','url','provider','status','access','match','edition','completeness','note'],
   manual: ['name','variableType','valueType','unit','definition','criteria','rules','options','example','counterexample'],
   coding: ['value','basis','phase','unitLabel','analyst','origin'],
   finding: ['title','question','claim','counter','sufficiency','limits','status','evidence','chapter','counterEvidence','variables','books','interpretation','alternative','strategy','common','difference','partyEvidence','paragraph','caseTags'],
   atlasNode: ['title','layer','description','status','subject','conditions','links','evidence','mergedInto','mechanismKey'],
+  comparisonPlan: ['title','books','part','phase','dimension','feature','filters','axis','panel'],
   comparison: ['title','books','assets','category','common','differences','context','counter','conclusion','pending','observations'],
   chapter: ['title','body','status','evidence','order'],
   literature: ['title','author','year','publication','reference','tags','note','doi'],
@@ -75,7 +76,7 @@ export function openStore(dir = resolve(process.env.SCHOLARSPACE_DATA_DIR || 'da
   const put = (projectId,kind,data,id=uid(), options={}) => {
     const previous = find(projectId,id);
     const when = now();
-    if(previous && ['manual','coding','review','chapter','finding','comparison','output','atlasNode'].includes(kind)){
+    if(previous && ['manual','coding','review','chapter','finding','comparison','comparisonPlan','output','atlasNode'].includes(kind)){
       const {id: oldId,project: oldProject,kind: oldKind,created,updated,...snapshot}=previous;
       db.prepare('INSERT INTO revisions(record,data,created) VALUES(?,?,?)').run(oldId,JSON.stringify(snapshot),updated);
     }

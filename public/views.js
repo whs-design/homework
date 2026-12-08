@@ -4,6 +4,7 @@ import {archiveWall,selectedVisualAssets,visualFigure,collectionOverview,coverag
 import {comparisonDimension,comparisonDimensions} from './comparison-dimensions.js';
 import {bookStudy,comparisonProfiles,comparisonProfileValue,alignmentAssets,studyComparison} from './book-study.js';
 import {knowledgeView} from './knowledge.js';
+import {codedPlates,plateStatus} from './study-flow.js';
 
 export const mainNav=[
   ['archive','样本书架','Archive','library-big'],
@@ -48,17 +49,19 @@ function thesis(s,t){
     '<section class="card"><form class="form grid" data-form="project">'+formFields(projectFields,t.p)+'<div class="full actions"><button class="button primary" type="submit">'+icon('check')+'保存论文项目</button></div></form></section>'+
     '<section class="section card"><div class="card-head"><h2>来源资料</h2></div><div class="actions">'+link('样本书架','#archive','library-big')+link('原始清单与文献','#library','book-open')+(t.p.id==='long-march'?'<a class="button" href="codex://threads/01a1cb13-aa9e-7830-8bbc-43ac1bb56a8d">专题书目梳理聊天</a>':'')+'</div></section>';
 }
-function assetTile(a,t){
-  return '<article class="asset card"><button class="asset-preview" data-act="view" data-value="'+a.id+'" aria-label="查看 '+esc(a.filename)+'"><img loading="lazy" src="'+t.file(a.id,'?thumb')+'" alt="'+esc(a.category+' '+a.filename)+'"></button><div class="asset-body"><b>'+esc(a.category)+'</b> <span class="muted">'+esc(a.page||'未录页码')+'</span><div class="break muted">'+esc(a.filename)+'</div>'+(a.origins?.length?'<a class="asset-source" href="'+htmlUrl(a.origins[0].url)+'" target="_blank" rel="noopener noreferrer">'+icon('external-link')+esc(a.origins[0].provider)+'</a>':'')+'<div class="actions">'+button('标目','edit-asset','tag','ghost',a.id)+button('分析','lab-asset','scan-line','ghost',a.id)+'</div></div></article>';
+function assetTile(a,t,coded){
+  return '<article class="asset card"><button class="asset-preview" data-act="view" data-value="'+a.id+'" aria-label="查看 '+esc(a.filename)+'"><img loading="lazy" src="'+t.file(a.id,'?thumb')+'" alt="'+esc(a.category+' '+a.filename)+'"></button><div class="asset-body"><b>'+esc(a.category)+'</b> <span class="muted">'+esc(a.page||'未录页码')+'</span> '+stamp(plateStatus(a,coded))+'<div class="break muted">'+esc(a.filename)+'</div>'+(a.origins?.length?'<a class="asset-source" href="'+htmlUrl(a.origins[0].url)+'" target="_blank" rel="noopener noreferrer">'+icon('external-link')+esc(a.origins[0].provider)+'</a>':'')+'<div class="actions">'+button('标目','edit-asset','tag','ghost',a.id)+button('分析','lab-asset','scan-line','ghost',a.id)+'</div></div></article>';
 }
 function bookDetails(s,t,b){
-  const assets=t.assets(b.id), stats=s.data.coverage.find(x=>x.id===b.id);
+  const assets=t.assets(b.id), stats=s.data.coverage.find(x=>x.id===b.id), coded=codedPlates(t.rows);
+  const needsCheck=assets.filter(asset=>plateStatus(asset,coded)==='待核对').length;
+  const pending=assets.filter(asset=>plateStatus(asset,coded)==='待编码').length;
   const group=b.group?t.all('book').filter(x=>x.group===b.group&&x.id!==b.id):[];
   const res=t.all('resource').filter(r=>r.book===b.id);
   const history=['book','analysis','coding'].slice(1).flatMap(k=>t.all(k).filter(r=>r.book===b.id));
-  return page('样本档案 / '+(b.code||b.category||'图书'),b.title,[b.author,b.publisher,b.year,b.isbn?'ISBN '+b.isbn:''].filter(Boolean).join(' · '),
-    link('返回书架','#archive','library-big')+button('加入比较','compare-add','columns-2','',b.id)+button('跨案例图谱','cross-open','network','',b.id)+button('一键查图','book-images','image-plus','primary',b.id))+
-    '<div class="book-quickline"><span>'+icon('search')+' 查图会使用公开书名、ISBN 或出版社检索在线来源</span>'+button('编辑档案','edit-book','square-pen','ghost',b.id)+'</div>'+
+  return page('样本档案 / '+(b.code||b.category||'图书'),b.title,[b.author,b.publisher,b.year,b.edition,b.isbn?'ISBN '+b.isbn:''].filter(Boolean).join(' · '),
+    link('返回书架','#archive','library-big')+button('加入比较','compare-add','columns-2','',b.id)+button('跨案例图谱','cross-open','network','',b.id)+link('打包下载本书',t.api+'/export/book-bundle?id='+encodeURIComponent(b.id),'download')+button('一键查图','book-images','image-plus','primary',b.id))+
+    '<div class="book-quickline"><span>'+icon('search')+' 查图会使用公开书名、ISBN 或出版社检索在线来源</span>'+button('编辑档案','edit-book','square-pen','ghost',b.id)+button('新增同书版本','new-book-edition','copy-plus','ghost',b.id)+'</div>'+
     '<div class="split"><section class="card"><div class="card-head"><h2>版本与研究角色</h2>'+stamp(b.category||'未分类')+'</div><p class="pre">'+esc(b.role||b.reason||'尚未记录研究角色。')+'</p><div class="section chips">'+(b.pilotEnabled?stamp('预编码','accent'):'')+stamp(b.verification||'待核验')+(b.level?stamp('优先级 '+b.level):'')+'</div><p class="muted small">'+esc([b.source,b.sourcePage&&'第 '+b.sourcePage+' 页',b.progress].filter(Boolean).join(' · '))+'</p><div class="actions section">'+(b.sourcePage&&t.sourceFile('catalog')?'<a class="button" target="_blank" rel="noopener" href="'+t.file(t.sourceFile('catalog').id)+'#page='+b.sourcePage+'">查阅书目来源</a>':'')+link('检索同版资源','#discovery/'+b.id,'search')+'</div>'+
     (group.length?'<p class="small muted">'+esc(b.group)+'</p><div class="actions">'+group.map(x=>link(x.code,'#archive/'+x.id)).join('')+link('打开对照组','#comparison/'+b.id,'columns-2')+'</div>':'')+'</section>'+
     '<section class="card"><div class="card-head"><h2>资料完整度</h2>'+stamp((stats?.coverage||0)+' / '+coverage.length)+'</div>'+bar(100*(stats?.coverage||0)/coverage.length)+'<div class="chips section">'+coverage.map(c=>stamp(c,assets.some(a=>a.category===c)?'green':'')).join('')+'</div><p class="muted small">按已归档的基础照片类别计算。</p></section></div>'+
@@ -69,7 +72,9 @@ function bookDetails(s,t,b){
     (b.tasks?.length?'<details class="section"><summary>国图重点拍摄清单 · '+b.tasks.length+' 项</summary>'+table(['拍摄要点','现场页码'],b.tasks.map((x,i)=>[esc(x),esc(b.fieldLog?.[i]||'待录')]))+button('编辑拍摄记录','field-log','clipboard-pen','',b.id)+'</details>':'')+
     '<section class="section"><div class="row-head"><h2>原始视觉资料 '+stamp(assets.length+' 张')+'</h2><div class="actions">'+(assets.length?button('整书浏览','view','book-open','',assets[0].id)+link('视觉实验室','#lab/'+b.id,'scan-line'):'')+'</div></div>'+
     '<div class="drop" data-drop="'+b.id+'"><span>'+icon('upload')+' 拖入图书照片，或选择文件与文件夹</span><div class="actions">'+button('批量选图','image-upload','images','',b.id)+button('上传文件夹','folder-upload','folder-up','',b.id)+'</div></div>'+
-    '<div class="asset-grid section">'+assets.map(x=>assetTile(x,t)).join('')+'</div>'+(assets.length?'':empty('尚无原始图片','上传后可分类、登记页码、框选细节及建立论文证据。','image'))+'</section>'+
+    (assets.length?'<div class="actions section">'+(needsCheck?button('核对部位与页码 · '+needsCheck,'plate-check','list-checks','primary',b.id):'')+
+      link('待编码清单 · '+pending,'#coding/'+b.id,'clipboard-list')+'</div>':'')+
+    '<div class="asset-grid section">'+assets.map(x=>assetTile(x,t,coded)).join('')+'</div>'+(assets.length?'':empty('尚无原始图片','上传后可分类、登记页码、框选细节及建立论文证据。','image'))+'</section>'+
     (history.length?'<section class="section card"><h2>研究记录</h2>'+t.refs(history.map(x=>x.id))+'</section>':'')+
     '<section class="section card"><div class="card-head"><h2>已保存的线上来源</h2>'+button('查找线上图像','book-images','search','',b.id)+'</div>'+(res.length?resources(res,t,true):'<p class="muted">暂无经人工确认的检索资源。</p>')+'</section>';
 }
@@ -133,11 +138,16 @@ function analysisCards(rows,t){
   return rows.length?'<div class="stack">'+rows.slice().reverse().map(r=>'<article class="card"><div class="card-head"><h3>'+esc(r.title)+'</h3>'+stamp('AI 草稿','accent')+'</div><p class="small muted">'+esc([r.providerModel,r.ruleVersion,formatDate(r.created,true)].filter(Boolean).join(' · '))+'</p><div class="actions">'+button('阅读分析','evidence','file-text','',r.id)+(r.book?link('编码','#coding/'+r.book,'list-checks'):'')+'</div>'+t.refs(r.assets)+'</article>').join('')+'</div>':empty('尚无分析结果','配置模型并授权任务后，分析结果会保存到项目。','sparkles');
 }
 function coding(s,t,key){
-  const manuals=t.all('manual'), book=t.get(key);
+  const manuals=t.all('manual'), book=t.get(key), coded=codedPlates(t.rows);
+  const pending=(book?t.assets(book.id):t.all('asset')).filter(asset=>plateStatus(asset,coded)==='待编码');
   const rows=t.all('coding').filter(r=>!book||r.book===book.id);
   const pilots=t.all('book').filter(b=>b.pilotEnabled);
   return page('Academic Coding','学术编码',book?t.bookName(book.id):'先明确操作定义和分析单元，再记录、修订与人工复核。',button('新增变量','manual','plus')+button('AI 初编','ai-coding','sparkles','',book?.id||'')+button('新增编码','coding','list-plus','primary',book?.id||''))+
     (pilots.length?'<section class="card"><div class="card-head"><h2>预编码样本</h2>'+stamp(pilots.length+' 本')+'</div><div class="actions">'+link('全部编码','#coding')+pilots.map(b=>link(b.code+' '+b.title,'#coding/'+b.id,book?.id===b.id?'check':'')).join('')+'</div></section>':'')+
+    '<section class="section card"><div class="card-head"><h2>待编码清单</h2>'+stamp(pending.length+' 张')+'</div>'+
+    (pending.length?table(['图书','部位与位置','图版','操作'],pending.map(asset=>[link(t.bookName(asset.book),'#archive/'+asset.book),
+      esc(asset.category+' · '+asset.page),button(asset.filename,'view','image','ghost',asset.id),button('开始编码','code-plate','list-plus','',asset.id)])):
+      '<p class="small muted">在图书档案里核对部位和页码后，尚未建立编码的图版会出现在这里。</p>')+'</section>'+
     '<section class="section"><div class="row-head"><h2>编码手册 '+stamp(manuals.length+' 个变量')+'</h2></div>'+
     (manuals.length?table(['变量','分析单元','操作定义','当前版本','操作'],manuals.map(m=>[esc(m.name),esc(m.unit+' / '+m.variableType),esc(m.definition),stamp('v'+m.version),'<div class="actions">'+button('修订','manual','square-pen','',m.id)+button('历史','history','history','',m.id)+'</div>'])):empty('建立第一个编码变量','填写定义、规则、例证与反例，以便分析决策可重复。','list-checks'))+'</section>'+
     '<section class="section"><h2>编码记录</h2>'+

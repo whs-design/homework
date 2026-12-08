@@ -4,10 +4,11 @@ import {selectedVisualAssets,visualSVG,comparisonObservations,comparisonMatrixSV
 import {comparisonDimension,comparisonObservationStatuses} from './comparison-dimensions.js';
 import {studyAreas,collectionParts,physicalFields,profileFields,studyEditor} from './book-study.js';
 import {atlasStatCell} from './knowledge.js';
-import {layers,subjects,mechanisms} from './atlas-data.js';
-import {caseTags,compareCases,comparisonCSV} from './cross-case-data.js';
+import {layers,subjects,mechanisms,groupFields} from './atlas-data.js';
+import {caseTags,compareCases,comparisonCSV,crossCaseConfig} from './cross-case-data.js';
 import {crossCaseInput,crossMatrixSVG,cooccurrenceSVG} from './cross-case.js';
 import {atlasZoom,installAtlasInteractions} from './atlas-interactions.js';
+import {codedPlates,plateStatus,plateLocation,savedPlanState} from './study-flow.js';
 
 const app=document.querySelector('#app');
 installAtlasInteractions(app);
@@ -172,8 +173,9 @@ function form(type,content,id='',label='保存',extra=''){
   return '<form class="form grid" data-form="'+type+'" data-id="'+esc(id)+'" '+extra+'>'+content+'<div class="actions full"><button type="submit" class="button primary">'+esc(label)+'</button>'+button('取消','close')+'</div></form>';
 }
 
-function bookDialog(record={}){
-  openDialog(record.id?'编辑图书档案':'新增图书',form('book',formFields(bookFields,record)+
+function bookDialog(record={},title){
+  openDialog(title||(record.id?'编辑图书档案':'新增图书'),form('book',formFields(bookFields,record)+
+    '<p class="small muted full">不同版本请使用独立样本编号。同 ISBN 的不同版本或印次，请在各档案填写不同版次或印次。</p>'+
     '<div class="full">'+checkbox('pilotEnabled','加入本项目的预编码样本',record.pilotEnabled)+'</div>',record.id));
 }
 function projectDialog(){
@@ -224,7 +226,33 @@ function reviewDialog(record){
 function assetDialog(a){
   openDialog('图片编目',form('asset',field('category','页面类型',a.category,{list:types})+field('page','原书页码或定位',a.page,{placeholder:'如 42–43、无页码或折页'})+
     field('order','阅读排序',a.order,{type:'number',required:true,extra:'step="1"'})+field('unit','预编码单元',a.unit,{list:[['','未分配'],'P1','P2','P3','P4','P5']})+
-    field('note','来源、授权或编目备注',a.note,{type:'area',full:true}),a.id));
+    field('note','来源、授权或编目备注',a.note,{type:'area',full:true})+
+    '<div class="full">'+checkbox('confirmCatalog','确认部位和页码，加入待编码清单',false)+'</div>',a.id));
+}
+function plateCheckDialog(book){
+  const t=tools(), coded=codedPlates(t.rows);
+  const unchecked=t.assets(book.id).filter(asset=>plateStatus(asset,coded)==='待核对');
+  const batch=unchecked.slice(0,100);
+  if(!batch.length){toast('没有待核对图版，已编目图版可在档案中单独编辑');return;}
+  const cards=batch.map(asset=>'<section class="plate-review-row">'+
+    '<img loading="lazy" src="'+esc(t.file(asset.id,'?thumb'))+'" alt="'+esc(asset.filename)+'">'+
+    '<div><strong>'+esc(asset.filename)+'</strong>'+checkbox('plates','核对此张',false,asset.id)+'</div>'+
+    field('category_'+asset.id,'图版部位',asset.category,{list:types})+
+    field('page_'+asset.id,'页码或位置',asset.page,{placeholder:'如 42–43、无页码或封面内侧'})+
+    '<input type="hidden" name="updated_'+esc(asset.id)+'" value="'+esc(asset.updated)+'"></section>').join('');
+  openDialog('核对图版 · '+t.bookName(book.id),form('plate-check',
+    '<p class="small muted full">请核对原图后勾选。封面、版权页和目录可填写「无页码」。'+
+    (unchecked.length>batch.length?'本批 '+batch.length+' 张，共 '+unchecked.length+' 张待核对。':'')+'</p>'+
+    '<div class="plate-review-list full">'+cards+'</div>',book.id,'确认选中的图版'));
+}
+function planDialog(id){
+  if(state.crossDemo)return;
+  const plan=tools().get(id), config=crossCaseConfig(state);
+  if(config.ids.length<2)throw new Error('请先载入至少两本图书');
+  openDialog(plan?'更新比较方案':'保存比较方案',form('comparison-plan',
+    field('title','方案名称',plan?.title||'',{required:true,full:true,extra:'maxlength="200"'})+
+    '<p class="small muted full">'+esc(config.ids.map(tools().bookName).join(' / ')+' · '+(config.part||'全部部位')+' · '+config.phase)+'</p>',
+    plan?.id||''));
 }
 function fieldLog(b){
   const pilot=b.pilot?.units||[];
@@ -665,6 +693,16 @@ const actions={
     Object.assign(state,{crossBooks:pair,crossFocus:null,crossPart:'封面',crossPage:0});
     render({mainOnly:true});
   },
+  'save-plan':id=>planDialog(id),
+  'run-plan':async id=>{
+    if(state.crossDemo)return;
+    const plan=tools().get(id), project=state.project;
+    const run=await post('/comparison-plans/'+encodeURIComponent(id)+'/run',{});
+    if(project!==state.project)return;
+    Object.assign(state,savedPlanState(plan,groupFields),{crossActivePlan:plan.id});
+    await reload();
+    toast('已用当前数据重跑 · '+run.books.length+' 本，结果已保存');
+  },
   'cross-panel':panel=>{state.crossPanel=panel;render({mainOnly:true});},
   'cross-demo':()=>{state.crossDemo=!state.crossDemo;render({mainOnly:true});},
   'cross-network-zoom':value=>{
@@ -843,6 +881,10 @@ const actions={
     resourceDialog({...item,book:state.imageResults.book,note:[item.note,item.image&&'图像预览 '+item.image,item.original&&'原图线索 '+item.original].filter(Boolean).join('\n')},true);
   },
   'new-book':()=>bookDialog(),'edit-book':id=>bookDialog(tools().get(id)),
+  'new-book-edition':id=>{
+    const {title,author,publisher,category}=tools().get(id);
+    bookDialog({title,author,publisher,category},'新增同书版本');
+  },
   'pilot-toggle':()=>{state.pilotOnly=!state.pilotOnly;render({mainOnly:true});},
   'layout-toggle':()=>{state.list=!state.list;render({mainOnly:true});},
   'field-log':id=>fieldLog(tools().get(id)),
@@ -856,6 +898,11 @@ const actions={
     openDialog('编辑文献著录',form('literature',[['title','题名'],['author','作者'],['year','年份'],['publication','期刊或出版社'],['doi','DOI'],['tags','分类 / 关键词'],['reference','参考文献著录','area'],['note','研究备注','area']].map(([k,l,type])=>field(k,l,r[k],{type:type||'text',full:type==='area',required:k==='title'})).join(''),id));
   },
   view:id=>viewer(id), 'edit-asset':id=>assetDialog(tools().get(id)),
+  'plate-check':id=>plateCheckDialog(tools().get(id)),
+  'code-plate':id=>{
+    const asset=tools().get(id);
+    if(asset?.kind==='asset')codingDialog({book:asset.book,assets:[id],unitLabel:plateLocation(asset)});
+  },
   'lab-asset':id=>{const a=tools().get(id);state.labAsset=id;closeDialog();go('lab',a.book);},
   'viewer-step':n=>{
     const t=tools(), list=t.assets(t.get(viewerAsset).book);
@@ -976,7 +1023,20 @@ const forms={
     const r=await request(tools().api+'/import?name='+encodeURIComponent(file.name),{method:'POST',file});
     closeDialog();await reload();toast('书目导入完成 · 新增 '+r.added+' 条，跳过 '+r.skipped+' 条重复项');
   },
-  asset:(f,data,id)=>saveAndPaint('asset',id,{...data,order:Number(data.order)}),
+  asset:(f,data,id)=>saveAndPaint('asset',id,{...data,order:Number(data.order),confirmCatalog:f.elements.confirmCatalog.checked}),
+  'plate-check':async (f,data,id)=>{
+    const selected=new FormData(f).getAll('plates');
+    if(!selected.length)throw new Error('请勾选已经核对的图版');
+    const plates=selected.map(key=>({id:key,category:data['category_'+key],page:data['page_'+key],updated:data['updated_'+key]}));
+    const result=await put('/plate-check/'+encodeURIComponent(id),{plates});
+    closeDialog();await reload();toast('已核对 '+result.checked+' 张，可在待编码清单中查看');
+  },
+  'comparison-plan':async (f,data,id)=>{
+    const {ids,part,phase,dimension,feature,filters}=crossCaseConfig(state);
+    const record=await saveAndPaint('comparisonPlan',id,{title:data.title,books:ids,part,phase,dimension,feature,filters,
+      axis:state.crossAxis||'book',panel:state.crossPanel||'network'},r=>{state.crossActivePlan=r.id;render({mainOnly:true});});
+    return record;
+  },
   annotation:async (f,data,id)=>{
     const a=tools().get(id);
     if(!region)throw new Error('选区已失效');

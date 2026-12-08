@@ -22,7 +22,7 @@ export function groupBy(items, keyOf) {
 export function bookAttribute(book,key){
   const profile=book.study?.profile||{};
   if(key==='audience')return profile.audience||book.readers||'';
-  if(key==='version')return profile.version||book.group||'';
+  if(key==='version')return profile.version||book.edition||book.group||'';
   return profile[key]||book[key]||'';
 }
 
