@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {mkdtemp, rm, mkdir, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createServer} from 'node:http';
@@ -85,6 +85,18 @@ test('isolated research workflow and persistent evidence', {timeout: 90000},asyn
     return value;
   };
   await start();
+
+  const coverRoute='/api/cover-study/plates/b1.jpg';
+  const fallbackReply=await fetch(base+coverRoute,{redirect:'manual'});
+  assert.equal(fallbackReply.status,302);
+  assert.equal(new URL(fallbackReply.headers.get('location')).origin,'https://lib.xiyi.edu.cn');
+  assert.equal((await fetch(base+'/api/cover-study/plates/b999.jpg')).status,404);
+  await mkdir(join(temp,'cover-study-plates'));
+  const coverJpeg=await sharp(original).jpeg().toBuffer();
+  await writeFile(join(temp,'cover-study-plates','b1.jpg'),coverJpeg);
+  const localCover=await fetch(base+coverRoute);
+  assert.equal(localCover.headers.get('content-type'),'image/jpeg');
+  assert.deepEqual(Buffer.from(await localCover.arrayBuffer()),coverJpeg);
 
   const starter=await call('/api/projects/scholarspace');
   assert.equal(starter.summary.books,0);

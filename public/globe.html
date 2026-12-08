@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>球形特征图谱 · ScholarSpace</title>
+  <link rel="icon" href="/mark.svg">
+  <link rel="stylesheet" href="/globe.css">
+  <script defer src="./globe-entry.js"></script>
+</head>
+<body>
+  <header class="top"><a class="brand" href="/#archive"><img src="/mark.svg" alt="">ScholarSpace</a><span class="bar-line"></span><span class="crumb">出版视觉研究实验室</span><a class="back" href="/#graph">← 返回知识图谱</a></header>
+  <main>
+    <div class="intro"><div><p class="kicker"><span></span> KNOWLEDGE GLOBE</p><h1>书籍视觉特征图谱</h1><p class="sub" id="project-name">出版属性、视觉形式、视觉叙事与形象表达</p></div>
+      <div class="source" aria-label="数据来源"><button type="button" data-source="project">当前项目</button><button type="button" data-source="demo">模拟演示</button><a href="./cover-study.html">真实封面比较 ↗</a></div>
+    </div>
+    <div id="status" role="status">正在打开图谱…</div>
+    <div id="workspace" hidden>
+      <div class="workspace-grid">
+        <aside class="filter panel">
+          <h2>研究样本 <span class="count" id="book-count"></span></h2>
+          <p class="hint">选择一至两本书可对照特征。</p>
+          <div id="book-list" class="book-list"></div>
+          <div class="rule"></div>
+          <h2>研究层级</h2>
+          <div id="layers" class="layers"></div>
+          <div class="rule"></div>
+          <label class="field-label" for="part">书籍部位</label><select id="part"></select>
+        </aside>
+        <section class="stage" aria-label="球形关系图">
+          <div class="stage-head"><div class="stage-title"><span class="live-dot"></span><h2>特征关系</h2></div><span id="source-label" class="stage-badge"></span></div>
+          <div class="space">
+            <canvas id="globe" tabindex="0" aria-label="可旋转的三维关系球，方向键旋转，加减键缩放。也可通过下方特征索引选择节点。"></canvas>
+            <div id="empty-map" hidden></div>
+          </div>
+          <div class="stage-foot"><span id="map-summary"></span><div class="map-controls"><button id="zoom-out" aria-label="缩小">−</button><button id="reset" aria-label="复位视角" title="复位视角">⟲</button><button id="zoom-in" aria-label="放大">+</button></div></div>
+          <p class="gesture">拖动旋转 · 滚轮缩放 · 点选特征查看来源</p>
+        </section>
+        <aside class="details panel" aria-label="特征详情">
+          <div class="detail-head"><span class="mini-line"></span><h2>特征详情</h2></div>
+          <div id="detail"></div>
+        </aside>
+      </div>
+      <section class="index panel"><div class="index-head"><h2>特征索引 <span class="count" id="feature-count"></span></h2><label class="search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="查找特征或变量" aria-label="查找特征或变量"></label></div><div id="index"></div></section>
+    </div>
+  </main>
+  <dialog id="viewer"><div class="viewer-head"><strong id="viewer-title"></strong><button id="close-viewer" aria-label="关闭图版">×</button></div><img id="plate" alt=""><p id="viewer-caption"></p></dialog>
+</body>
+</html>

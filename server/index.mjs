@@ -13,6 +13,7 @@ import {downloadBookImage, normalizedISBN, previewableImage} from './domestic-im
 import {comparisonDimension, comparisonDimensions, comparisonObservationStatuses} from '../public/comparison-dimensions.js';
 import {layers,subjects,groupFields,codingMatrix,chartRows,bookAttribute,mechanisms} from '../public/atlas-data.js';
 import {caseTags} from '../public/cross-case-data.js';
+import {catalog as exhibitionCovers} from '../public/cover-study-catalog.js';
 import {collectionParts,collectionStates,physicalFields,physicalStates,profileFields,sequenceRoles,sequenceCategories,studyAreas} from '../public/book-study.js';
 
 const root=fileURLToPath(new URL('..',import.meta.url));
@@ -795,11 +796,25 @@ function validRegion(region){
   return ['x','y','w','h'].every(k=>typeof region?.[k]==='number'&&region[k]>=0&&region[k]<=1)&&region.w>0&&region.h>0&&region.x+region.w<=1.000001&&region.y+region.h<=1.000001;
 }
 const vendor=resolve(root,'node_modules/lucide/dist/umd/lucide.min.js');
+const coverSources=new Map(exhibitionCovers.map(book=>[book.id,book.url]));
+const coverImageOrigins=[...new Set([...coverSources.values()].map(source=>new URL(source).origin))].join(' ');
+function exhibitionPlate(req,res,id){
+  const source=coverSources.get(id);
+  requireThat(req.method==='GET'&&source,'找不到封面图版',404);
+  try{
+    return stream(res,resolve(store.dir,'cover-study-plates',id+'.jpg'),mime['.jpg']);
+  }catch(error){
+    if(error.code!=='ENOENT')throw error;
+    res.writeHead(302,{'Location':source,'Cache-Control':'no-store'});
+    res.end();
+  }
+}
 const server=createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Referrer-Policy','no-referrer');
   res.setHeader('X-Frame-Options','DENY');
-  res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' blob: data: https://archive.org https://*.archive.org https://covers.openlibrary.org https://books.google.com https://books.googleusercontent.com https://*.search.brave.com; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'");
+  const coverOrigins=req.url?.split('?')[0]==='/cover-study.html'?' '+coverImageOrigins:'';
+  res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' blob: data: https://archive.org https://*.archive.org https://covers.openlibrary.org https://books.google.com https://books.googleusercontent.com https://*.search.brave.com"+coverOrigins+"; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'");
   try{
     const host=req.headers.host;
     requireThat(['127.0.0.1:'+port,'localhost:'+port].includes(host),'仅允许本机访问',403);
@@ -808,6 +823,8 @@ const server=createServer(async(req,res)=>{
       const origin=req.headers.origin;
       requireThat(!origin||origin==='http://'+host,'请求来源不被允许',403);
       requireThat(req.headers['sec-fetch-site']!=='cross-site','请求来源不被允许',403);
+      const coverMatch=url.pathname.match(/^\/api\/cover-study\/plates\/(b[0-9]+)\.jpg$/);
+      if(coverMatch)return exhibitionPlate(req,res,coverMatch[1]);
       return await api(req,res,url);
     }
     if(url.pathname==='/vendor/lucide.js') return stream(res,vendor,mime['.js']);

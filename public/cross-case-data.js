@@ -1,4 +1,4 @@
-import {bookAttribute, codingMatrix, groupFields} from './atlas-data.js';
+import {bookAttribute, codingMatrix, groupBy, groupFields} from './atlas-data.js';
 
 export const caseTags=['典型案例','差异案例','反例','待验证发现'];
 export const caseDimensions=[
@@ -26,7 +26,7 @@ export function compareCases({books,records,reviewed},options){
   const sampledIds=new Set(samples.map(book=>book.id));
   const applicableAssets=records.filter(row=>row.kind==='asset'&&sampledIds.has(row.book)&&(!options.part||row.category===options.part)).sort((a,b)=>(a.order??0)-(b.order??0));
   const selectedAssets=new Set(applicableAssets.map(row=>row.id));
-  const pictures=Map.groupBy(applicableAssets,asset=>asset.book);
+  const pictures=groupBy(applicableAssets,asset=>asset.book);
   const phase=options.phase||'正式编码';
   const coding=records.filter(row=>row.kind==='coding'&&row.phase===phase&&sampledIds.has(row.book)&&versions.has(row.manual)&&
     (!options.part||row.assets?.length&&row.assets.every(id=>selectedAssets.has(id))));

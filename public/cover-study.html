@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>长征图书封面比较 · ScholarSpace</title>
+  <link rel="stylesheet" href="./cover-study.css">
+  <script defer src="./cover-study-entry.js"></script>
+</head>
+<body>
+<header><div class="bar"><strong>ScholarSpace</strong><span>出版视觉研究</span><a class="project" href="/#graph">返回知识图谱 ↗</a></div></header>
+<main data-study>
+  <div class="intro"><div><h1>长征图书封面比较</h1><p>17 本书展样本 · 按整张封面的红色面积选书，再比较同一批书的设计。</p></div><a class="source" href="#method">样本与图版来源 ↓</a></div>
+  <nav id="questions" aria-label="选择比较问题"></nav>
+  <p id="status" role="status">正在载入书展封面和测量结果…</p>
+  <div id="results" hidden>
+    <section id="cohort-view" aria-label="按阈值查询多项特征">
+      <div class="query-head"><div><h2>红色达到多少，就把一本书纳入比较？</h2>
+        <p>每本取一张封面，按原始像素计数。红色范围含部分橙红。50% 是可调整的起点。</p></div>
+        <label class="threshold">红色面积 ≥ <output for="threshold" id="threshold-value">50%</output>
+          <input type="range" id="threshold" min="0" max="100" step="1" value="50" aria-label="最低红色面积百分比"></label></div>
+      <div class="cohort-finding" aria-live="polite"><h2 id="cohort-count"></h2><p id="cohort-summary"></p></div>
+      <div class="cohort-layout"><section class="cohort-panel">
+        <div class="query-tools"><h2>命中书目的特征</h2><div id="cohort-modes" aria-label="展示方式"><button data-mode="matrix" aria-pressed="true">特征矩阵</button><button data-mode="sphere" aria-pressed="false">关系球</button></div></div>
+        <div class="cohort-filters"><label><input type="checkbox" id="common-only"> 只看命中书都有的特征</label>
+          <details><summary>显示维度</summary><div id="dimension-picker"></div><button id="all-dimensions">恢复全部维度</button></details></div>
+        <div id="cohort-matrix" tabindex="0" aria-label="可横向滚动的特征矩阵"></div>
+        <div id="cohort-sphere" hidden><canvas id="cohort-canvas" tabindex="0" aria-label="多特征关系球，拖动旋转。也可用下方菜单选择书或特征。"></canvas></div>
+        <p id="query-legend"></p>
+      </section><aside class="cohort-panel"><h2>核对封面证据</h2><label for="query-evidence">选择图书或特征</label><select id="query-evidence"></select><div id="query-proof"></div></aside></div>
+    </section>
+    <div id="single-view" hidden>
+    <section class="finding" aria-live="polite"><h2 id="headline"></h2><p id="explanation"></p></section>
+    <div class="bench">
+      <section class="graphpanel">
+        <div class="graphhead"><h2 id="graph-title"></h2><span>◆ 图书　● 特征</span></div>
+        <fieldset class="feature-filter"><legend>勾选要看的特征</legend><div id="groups"></div></fieldset>
+        <div class="filter-status"><span id="visible-count" aria-live="polite"></span><button id="restore" type="button">显示全部特征</button></div>
+        <div class="map-area"><canvas id="globe" tabindex="0" aria-label="拖动或用方向键旋转。点特征查看同组书，也可用下方的查看书组菜单选择。"></canvas><p id="empty-map" hidden>特征已全部隐藏。勾选上方任意一项即可继续看图。</p></div>
+        <div class="controls"><label>查看书组 <select id="focus-group"></select></label><div><button id="out" aria-label="缩小">−</button><button id="reset" aria-label="复位视角">⟲</button><button id="in" aria-label="放大">+</button></div></div>
+        <p id="members" aria-live="polite"></p>
+      </section>
+      <section class="evidence"><div class="evidencehead"><h2>封面对读</h2><span id="pair-hint"></span></div>
+        <div id="pair" class="pair"></div>
+      </section>
+    </div>
+    <section class="cross"><div><h2>当前筛选下的主题分布</h2><p>每格为该书展主题中符合该特征的册数。导出的编码表包含全部样本。</p></div><div id="cross"></div></section>
+    </div>
+    <details id="method"><summary>样本、测量与编码口径</summary>
+      <p>17 本探索样本，书展著录年为 2013–2025。第一期 8 本，第三、四、五期各补 3 本。扩样时选取与历史长征或重访其路线直接相关且可核对版本、可见平面封面的书。《长征演义》书展图为立体套书宣传图，未纳入面积比较。每本以所引原图的实际像素为分母，图版尺寸有 142 × 189、177 × 236、300 × 400 三种。</p>
+      <p>书展来源　<a href="https://lib.xiyi.edu.cn/info/1214/7802.htm" target="_blank" rel="noopener">第一期</a> · <a href="https://lib.xiyi.edu.cn/info/1214/7835.htm" target="_blank" rel="noopener">第三期</a> · <a href="https://oer.ouchn.edu.cn/Notice/Detail?id=b8f452fb-536f-4532-ae30-afef92978ac5" target="_blank" rel="noopener">第四期</a> · <a href="https://se.zhangyue.com/special/index?appId=5bcbe207&amp;id=9238" target="_blank" rel="noopener">第五期</a>。同系列分册各作一册，比较时可留意同一套版设计的影响。</p>
+      <p>主色系按 HSV 分箱取像素最多的一类，次色系取第二名且面积达到 10% 的类别。亮像素 V ≥ 0.80，暗像素 V ≤ 0.35。标题位置按主标题字块中心所在的画面上、中、下三等分初标。字色、印刷字或书写体等外观、题名方向和画面元素均为 AI 看图初标。每张图可同时记录多个画面元素。组内与组外比例均以各组册数为分母，未辨清的项目保留原观察。</p>
+      <p>红色面积由程序逐像素测量。将 sRGB 转为 HSV，色相在 [345°, 360°) 或 [0°, 20°)、饱和度 ≥ 0.30 且明度 ≥ 0.20 的像素计入。这个口径包括部分橙红和棕红。分组按未四舍五入的面积比计算，10% 与 50% 是本页预设的描述界线。色样为 sRGB 三通道各分 8 档后，像素最多的三个色箱的平均色。</p>
+      <p>主标题按主书名汉字的阅读方向编码。人物按封面中可辨的呈现方式初标，同一张只取一类，边角小图标单列。“未辨见”指当前缩略图的可见程度。标题方向、人物与配色位置说明均为 AI 看图初标，供研究者复核。</p>
+      <p>本页可用于挑选后续对读案例。字体名称、实际字号、图像媒介来源、内页叙事和具体人物身份仍需高清图版、版权页或实物。政党形象的解释还需与正文、图注和编辑材料互证。</p>
+    </details>
+    <footer><a href="#method">书目与图版出处 ↑</a><button id="csv">下载完整编码表 ↓</button></footer>
+  </div>
+</main>
+</body>
+</html>

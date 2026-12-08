@@ -399,8 +399,10 @@ export function knowledgeView(s,t,key){
   const coding=t.all('coding'), reviewed=s.data.reviewedValues||{}, coded=new Set(coding.filter(row=>Object.hasOwn(reviewed,row.id)&&row.phase==='正式编码').map(row=>row.book));
   const progress=[['已有图版',collected.size+' / '+total+' 本'],['归档原图',t.all('asset').length+' 张'],
     ['已有正式复核编码',coded.size+' / '+total+' 本'],['待审核发现',t.all('finding').filter(r=>r.status==='待人工审核').length+' 条'],['已确认发现',t.all('finding').filter(confirmed).length+' 条']];
-  return '<div class="atlas-workbench">'+page('Research Atlas','视觉知识图谱与研究发现','从设计证据、复核编码到研究解释。',cross?.demo?'':button(s.atlasPresentation?'切回研究模式':'成果展示','atlas-presentation','presentation')+
-    (s.atlasPresentation?'':button('节点管理','atlas-registry','layers')+button('AI 辅助发现','ai','sparkles','','theory'))+button('重新读取数据','refresh-graph','refresh-cw'))+
+  const globe=link('球形特征图谱','/globe.html?project='+encodeURIComponent(t.p.id)+(cross?.demo?'&source=demo':''),'globe')+
+    link('真实封面比较','/cover-study.html','book-open');
+  return '<div class="atlas-workbench">'+page('Research Atlas','视觉知识图谱与研究发现','从设计证据、复核编码到研究解释。',globe+(cross?.demo?'':button(s.atlasPresentation?'切回研究模式':'成果展示','atlas-presentation','presentation')+
+    (s.atlasPresentation?'':button('节点管理','atlas-registry','layers')+button('AI 辅助发现','ai','sparkles','','theory'))+button('重新读取数据','refresh-graph','refresh-cw')))+
     (!s.atlasPresentation&&!cross?.demo?'<div class="atlas-progress">'+progress.map(([label,value])=>'<div><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong></div>').join('')+'</div>':'')+
     (!s.atlasPresentation&&!cross?'<div class="atlas-overview">'+layers.map((label,i)=>{
       const n=[...graph.nodes.values()].filter(node=>node.layer===i).length;

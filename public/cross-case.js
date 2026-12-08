@@ -1,5 +1,5 @@
 import {button,checks,esc,field,htmlUrl,link,stamp,table,types} from './ui.js';
-import {bookAttribute,groupFields} from './atlas-data.js';
+import {bookAttribute,groupBy,groupFields} from './atlas-data.js';
 import {caseDimensions,caseTags,casesForFeature,codeDimension,cooccurrences,compareCases,crossCaseConfig} from './cross-case-data.js';
 import {demoCaseData,demoImage} from './cross-case-demo.js';
 
@@ -120,7 +120,7 @@ function absence(cell,feature){
 
 function groupCases(result,s){
   if(s.crossAxis!=='category')return result.report.map(g=>({label:g.book.code||g.book.title,rows:[g]}));
-  return [...Map.groupBy(result.report,g=>g.book.category||'未著录')].map(([label,rows])=>({label,rows}));
+  return [...groupBy(result.report,g=>g.book.category||'未著录')].map(([label,rows])=>({label,rows}));
 }
 
 function conflate(groups,states){

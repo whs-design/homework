@@ -9,6 +9,16 @@ export const groupFields=[
   ['year','出版年份'],['medium','主要图像媒介'],['version','版本／对照组'],['category','样本分类']
 ];
 
+export function groupBy(items, keyOf) {
+  const groups = new Map();
+  for (const item of items) {
+    const key = keyOf(item);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(item);
+  }
+  return groups;
+}
+
 export function bookAttribute(book,key){
   const profile=book.study?.profile||{};
   if(key==='audience')return profile.audience||book.readers||'';
@@ -19,14 +29,14 @@ export function bookAttribute(book,key){
 export function codingMatrix({books, records, reviewed}, groupKey, variables, selectedGroups=[], filters={}){
   const allowed=new Set(variables.map(variable=>variable.id));
   const scope=books.filter(book=>Object.entries(filters).every(([key,value])=>!value||bookAttribute(book,key)===value));
-  const groups=Map.groupBy(scope,book=>bookAttribute(book,groupKey)||'未著录');
+  const groups=groupBy(scope,book=>bookAttribute(book,groupKey)||'未著录');
   const formal=records.filter(row=>row.kind==='coding'&&row.phase==='正式编码'&&allowed.has(row.manual));
   const groupsInScope=[...groups].filter(([label])=>!selectedGroups.length||selectedGroups.includes(label));
   return groupsInScope.map(([label,members])=>{
     const bookIds=new Set(members.map(book=>book.id));
     const series=variables.map(variable=>{
       const rows=formal.filter(row=>row.manual===variable.id&&bookIds.has(row.book));
-      const units=Map.groupBy(rows,row=>JSON.stringify([row.book,variable.unit==='整书级'?'':row.unitLabel.trim()]));
+      const units=groupBy(rows,row=>JSON.stringify([row.book,variable.unit==='整书级'?'':row.unitLabel.trim()]));
       const values=new Map(), items=[], missing=[];
       let inapplicable=0;
       for(const [key,entries] of units){

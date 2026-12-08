@@ -1,6 +1,7 @@
 import {esc,icon,button,link,table,categories,coverage,categoryColors} from './ui.js';
 import {comparisonDimension,comparisonDimensions} from './comparison-dimensions.js';
 import {alignmentAssets} from './book-study.js';
+import {groupBy} from './atlas-data.js';
 
 const labels='WKRJQ';
 const surfaces=['#82493d','#576756','#9e6e50','#565970','#856849'];
@@ -14,7 +15,7 @@ function shelfBook(book,t,index){
 }
 
 export function archiveShelf(books,t){
-  const groups=Map.groupBy(books,b=>b.category||'未分类');
+  const groups=groupBy(books,b=>b.category||'未分类');
   return '<div class="shelf-gallery">'+[...groups].map(([category,group])=>{
     const index=categories.indexOf(category);
     const color=categoryColors[Math.max(0,index)];
@@ -159,7 +160,7 @@ export function visualFigure(state,t){
 
 export function collectionOverview(t){
   const books=t.all('book');
-  const groups=Map.groupBy(books,b=>b.category||'未分类');
+  const groups=groupBy(books,b=>b.category||'未分类');
   return '<section class="card section collection-chart"><div class="card-head"><h2>样本归类与采集进度</h2><span class="small muted">按图书版本计</span></div>'+
     (books.length?[...groups].map(([category,group])=>{
       const archived=group.filter(b=>t.assets(b.id).length).length;
