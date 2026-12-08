@@ -37,7 +37,7 @@ export function archiveWall(books,t,focused){
       '<span class="stage-placeholder"><small>封面待采集</small><b>'+esc(active.title)+'</b></span>';
     return '<a class="stage-book" href="#archive/'+esc(book.id)+'" aria-label="'+esc('打开 '+book.title)+'" style="--cloth:'+cloth(book)+'"><span class="stage-volume"><span class="stage-front">'+face+'</span><span class="stage-pages" aria-hidden="true"></span><span class="stage-binding" aria-hidden="true"></span></span></a>';
   };
-  return '<section class="catalog-stage" aria-label="立体样本书架"><div class="catalog-stage-top"><span>'+esc(active.category||'未分类')+'</span><span>'+String(index+1).padStart(2,'0')+' / '+String(books.length).padStart(2,'0')+'</span></div>'+
+  return '<section class="catalog-stage ribbon-surface" aria-label="立体样本书架"><div class="catalog-stage-top"><span>'+esc(active.category||'未分类')+'</span><span>'+String(index+1).padStart(2,'0')+' / '+String(books.length).padStart(2,'0')+'</span></div>'+
     '<div class="stage-scroller" aria-label="按书脊选书" tabindex="0"><div class="catalog-books">'+ordered.map(stageBook).join('')+'</div></div>'+
     '<div class="catalog-focus"><div class="catalog-turn">'+(books.length>1?button('上一本','wall-book','chevron-left','',books[(index+books.length-1)%books.length].id):'')+'</div>'+
     '<div class="catalog-caption" aria-live="polite"><div class="caption-title"><h2>'+esc(active.title)+'</h2></div><p>'+esc([active.code,active.year,active.publisher].filter(Boolean).join(' · '))+'</p>'+

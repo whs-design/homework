@@ -1,0 +1,39 @@
+:root{
+  color-scheme:light;
+  --paper:#f3eae4;--main:#faf6f1;--card:#fffdfa;--ink:#291c1b;--muted:#6c534f;--faint:#765e5a;
+  --red:#a3332d;--accent:#8f2924;--red-tint:#f5e1dc;--gray:#b0a18b;--edge:#e7d5cf;--line:#efe3de;
+  --sidebar:#f8efea;--shadow:0 10px 32px #5420150d;--tone:#f8ede7;--green:#44634e;
+  --red-deep:#661f27;--red-bright:#af4237;--gold:#e4ac69;
+  --ribbon-panel:#fae9e3;--ribbon-ink:#561f24;--ribbon-edge:#e5c3b7;
+  --ribbon-fold:#c85c4e26;--ribbon-seam:#ad372f31;--ribbon-light:#fffdf5;
+  --sans:"Inter","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+  --serif:"Songti SC","Noto Serif CJK SC","STSong","SimSun",serif;
+  --mono:"SFMono-Regular","IBM Plex Mono",Consolas,monospace;
+}
+:root[data-theme=dark]{
+  color-scheme:dark;--paper:#211517;--main:#291b1d;--card:#342326;--ink:#fcf0e8;--muted:#dcc1ba;--faint:#c7a59e;
+  --red:#a3332d;--accent:#ffa99d;--red-tint:#503034;--gray:#b0a18b;--edge:#5a393a;--line:#4c3234;
+  --sidebar:#2d1d20;--shadow:0 12px 34px #0004;--tone:#44282c;--green:#a1c5a8;
+  --ribbon-panel:#412428;--ribbon-ink:#fbdfd5;--ribbon-edge:#694246;
+  --ribbon-fold:#db716427;--ribbon-seam:#ffa19a42;--ribbon-light:#814439;
+}
+
+/* A soft spotlight and two folds sit behind the book and graph content. */
+.ribbon-surface{
+  --ribbon-wash:radial-gradient(ellipse at 62% 8%,var(--ribbon-light),transparent 63%);
+  position:relative;isolation:isolate;overflow:hidden;
+  background:var(--ribbon-wash),var(--ribbon-panel);
+}
+.ribbon-surface::before,.ribbon-surface::after{
+  content:"";position:absolute;z-index:-1;pointer-events:none;
+  width:115%;height:70%;right:-31%;bottom:-39%;border-radius:50%;
+  transform:rotate(-16deg);
+}
+.ribbon-surface::before{
+  border-top:clamp(12px,4vw,58px) solid var(--ribbon-fold);
+  box-shadow:inset 0 2px var(--ribbon-seam);
+}
+.ribbon-surface::after{
+  height:82%;right:-44%;bottom:-42%;
+  border-top:1px solid var(--ribbon-seam);
+}

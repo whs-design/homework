@@ -1,17 +1,3 @@
-:root{
-  color-scheme:light;
-  --paper:#f5f3ed;--main:#faf9f6;--card:#fffefa;--ink:#181818;--muted:#68645c;--faint:#797467;
-  --red:#a3332d;--accent:#8f2924;--red-tint:#f6e8e2;--gray:#b0a18b;--edge:#dddcd6;--line:#ebe8df;
-  --sidebar:#f2efe7;--shadow:0 12px 34px #26221b11;--tone:#e9e3d7;--green:#44634e;
-  --sans:"Inter","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
-  --serif:"Songti SC","Noto Serif CJK SC","STSong","SimSun",serif;
-  --mono:"SFMono-Regular","IBM Plex Mono",Consolas,monospace;
-}
-:root[data-theme=dark]{
-  color-scheme:dark;--paper:#1c1b19;--main:#22211e;--card:#292824;--ink:#f5f3ed;--muted:#bcbaaf;--faint:#aaa396;
-  --red:#a3332d;--accent:#f18c81;--red-tint:#3a2623;--gray:#b0a18b;--edge:#47433c;--line:#393630;
-  --sidebar:#1b1a18;--shadow:0 12px 34px #0004;--tone:#363229;--green:#a1c5a8;
-}
 *{box-sizing:border-box}
 body{margin:0;background:var(--main);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.55;transition:background .2s,color .2s}
 body:has(dialog[open]){overflow:hidden}
@@ -35,7 +21,7 @@ img{display:block;max-width:100%}
 .sidebar{height:100dvh;position:sticky;top:0;background:var(--sidebar);border-right:1px solid var(--edge);padding:23px 14px 14px;display:flex;flex-direction:column;overflow:auto;scrollbar-width:thin;z-index:4}
 .brand{display:flex;align-items:center;gap:10px;padding:0 7px;margin-bottom:24px;white-space:nowrap;color:var(--ink)}
 .brand strong{font-size:19px;letter-spacing:-.065em;line-height:1.05;display:block;font-weight:800}.brand small{display:block;font-size:10px;color:var(--muted);letter-spacing:.04em;margin-top:5px}
-.mark{width:33px;height:33px;border-radius:9px;background:url('/mark.svg') center/cover;flex:none;display:inline-block}
+.mark{width:33px;height:33px;border-radius:9px;background:url('/mark.svg?v=vermilion') center/cover;flex:none;display:inline-block}
 .project-picker{display:flex;align-items:center;gap:9px;margin:0 2px 18px;padding:8px 9px;border:1px solid var(--edge);border-radius:9px;background:var(--card);width:calc(100% - 4px);min-width:0}
 .project-picker .dot{width:7px;height:7px;flex:none;border-radius:2px;background:var(--red)}
 .project-picker strong{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

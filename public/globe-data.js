@@ -3,10 +3,10 @@ import { compareCases, codeDimension } from './cross-case-data.js';
 import { physicalFields } from './book-study.js';
 
 export const globeLayers = [
-  { id: 'publication', label: '出版属性', color: '#95c9e7' },
-  { id: 'form', label: '视觉形式', color: '#8fdfbd' },
-  { id: 'narrative', label: '视觉叙事', color: '#f2c477' },
-  { id: 'expression', label: '形象表达', color: '#d0b3e8' },
+  { id: 'publication', label: '出版属性', color: '#aaccdf' },
+  { id: 'form', label: '视觉形式', color: '#ffa698' },
+  { id: 'narrative', label: '视觉叙事', color: '#f5ce83' },
+  { id: 'expression', label: '形象表达', color: '#ddbae8' },
 ];
 
 function layerFor(manual) {

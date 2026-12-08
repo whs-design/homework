@@ -179,14 +179,14 @@ export class GlobeScene {
       }
     }
     const glow = c.createRadialGradient(cx, cy, r * 0.25, cx, cy, r * 1.21);
-    glow.addColorStop(0, '#66bc9e19');
-    glow.addColorStop(0.81, '#62b59d12');
-    glow.addColorStop(1, '#62b59d00');
+    glow.addColorStop(0, '#f3b4761d');
+    glow.addColorStop(0.81, '#e68e731a');
+    glow.addColorStop(1, '#e68e7300');
     circle(cx, cy, r * 1.21, glow, true);
     const sphere = c.createRadialGradient(cx - r * 0.38, cy - r * 0.4, r * 0.06, cx, cy, r);
-    sphere.addColorStop(0, '#2b5351');
-    sphere.addColorStop(0.72, '#1b4140');
-    sphere.addColorStop(1, '#193a38');
+    sphere.addColorStop(0, '#914e4b');
+    sphere.addColorStop(0.72, '#6b3037');
+    sphere.addColorStop(1, '#502128');
     circle(cx, cy, r, sphere, true);
     c.lineWidth = 0.75;
     function mesh(point) {
@@ -198,7 +198,7 @@ export class GlobeScene {
         else c.lineTo(p.x, p.y);
         prev = p;
       }
-      c.strokeStyle = '#96ccaf43';
+      c.strokeStyle = '#f6c8a54d';
       c.stroke();
     }
     for (let i = 0; i < 12; i++) {
@@ -209,7 +209,7 @@ export class GlobeScene {
       const a = (i * Math.PI) / 10;
       mesh((b) => ({ x: Math.cos(a) * Math.sin(b), y: Math.sin(a), z: Math.cos(a) * Math.cos(b) }));
     }
-    circle(cx, cy, r, '#a5d1ba9c');
+    circle(cx, cy, r, '#f3c394a8');
     const { features, books, locations, active, selection } = this.data;
     const points = features.map((f) => ({
       ...project(locations.get(f.id)),
@@ -230,7 +230,7 @@ export class GlobeScene {
             id: b.id,
             kind: 'book',
             name: b.title,
-            color: '#eee2b8',
+            color: '#fff1ce',
           },
         ];
       }),
@@ -269,7 +269,7 @@ export class GlobeScene {
         c.fillStyle = p.color;
         c.fillRect(-4, -4, 8, 8);
         if (this.data.highlightedBooks?.includes(p.id) || this.data.comparisonBooks?.includes(p.id)) {
-          c.strokeStyle = '#fae9ad';
+          c.strokeStyle = '#ffe59b';
           c.lineWidth = 2;
           c.strokeRect(-6, -6, 12, 12);
         }
@@ -320,12 +320,12 @@ export class GlobeScene {
           continue;
         p.box = { x, y, w: width, h: height };
         taken.push(p.box);
-        c.fillStyle = selected ? '#c5ead4' : book ? '#223632ed' : '#153331e8';
+        c.fillStyle = selected ? '#ffdebc' : book ? '#401c22f2' : '#421d24ee';
         c.beginPath();
         if (c.roundRect) c.roundRect(x, y, width, height, 4);
         else c.rect(x, y, width, height);
         c.fill();
-        c.fillStyle = selected ? '#133a30' : book ? '#f1e6c3' : '#ddeee3';
+        c.fillStyle = selected ? '#3d191c' : book ? '#fff0d3' : '#fff0e7';
         c.fillText(text, x + 6, y + 14);
         break;
       }

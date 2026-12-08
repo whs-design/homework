@@ -86,7 +86,7 @@ function archive(s,t,key){
   const allTypes=[...new Set(all.map(b=>b.category).filter(Boolean))];
   const withImages=new Set(t.all('asset').map(asset=>asset.book)).size;
   const researchCards='<aside class="shelf-summary" aria-label="项目进度">'+
-    '<section class="summary-tile summary-violet"><div class="summary-label">'+icon('images')+'图像采集</div><div class="summary-number">'+withImages+'<small> / '+all.length+' 本</small></div><p>已有原图的样本</p>'+
+    '<section class="summary-tile summary-vermilion"><div class="summary-label">'+icon('images')+'图像采集</div><div class="summary-number">'+withImages+'<small> / '+all.length+' 本</small></div><p>已有原图的样本</p>'+
     '<div class="summary-progress" role="progressbar" aria-label="已有原图的图书数" aria-valuemin="0" aria-valuemax="'+(all.length||1)+'" aria-valuenow="'+withImages+'"><i style="--progress:'+(all.length?withImages/all.length*100:0)+'%"></i></div></section>'+
     '<section class="summary-tile summary-rose"><div class="summary-label">'+icon('columns-2')+'比较研究</div><div class="summary-number">'+t.all('comparison').length+'<small> 份报告</small></div>'+link('打开比较工作台','#comparison')+'</section>'+
     '<section class="summary-tile summary-white"><div class="summary-label">'+icon('network')+'知识图谱</div>'+link('查看研究关系','#graph')+'</section></aside>';

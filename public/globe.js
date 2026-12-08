@@ -272,7 +272,7 @@ function render() {
     state.active = first?.id || '';
   }
   renderBooks();
-  $('layers').innerHTML = [{ id: '', label: '全部层级', color: '#739286' }, ...globeLayers]
+  $('layers').innerHTML = [{ id: '', label: '全部层级', color: '#c17d70' }, ...globeLayers]
     .map(
       (l) =>
         '<button class="layer" data-layer="' +

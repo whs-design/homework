@@ -4,12 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>球形特征图谱 · ScholarSpace</title>
-  <link rel="icon" href="/mark.svg">
+  <link rel="icon" href="/mark.svg?v=vermilion">
+  <link rel="stylesheet" href="./theme.css">
+  <script src="./standalone-theme.js"></script>
   <link rel="stylesheet" href="/globe.css">
   <script defer src="./globe-entry.js"></script>
 </head>
 <body>
-  <header class="top"><a class="brand" href="/#archive"><img src="/mark.svg" alt="">ScholarSpace</a><span class="bar-line"></span><span class="crumb">出版视觉研究实验室</span><a class="back" href="/#graph">← 返回知识图谱</a></header>
+  <header class="top"><a class="brand" href="/#archive"><img src="/mark.svg?v=vermilion" alt="">ScholarSpace</a><span class="bar-line"></span><span class="crumb">出版视觉研究实验室</span><a class="back" href="/#graph">← 返回知识图谱</a></header>
   <main>
     <div class="intro"><div><p class="kicker"><span></span> KNOWLEDGE GLOBE</p><h1>书籍视觉特征图谱</h1><p class="sub" id="project-name">出版属性、视觉形式、视觉叙事与形象表达</p></div>
       <div class="source" aria-label="数据来源"><button type="button" data-source="project">当前项目</button><button type="button" data-source="demo">模拟演示</button><a href="./cover-study.html">真实封面比较 ↗</a></div>
@@ -27,7 +29,7 @@
           <div class="rule"></div>
           <label class="field-label" for="part">书籍部位</label><select id="part"></select>
         </aside>
-        <section class="stage" aria-label="球形关系图">
+        <section class="stage ribbon-surface" aria-label="球形关系图">
           <div class="stage-head"><div class="stage-title"><span class="live-dot"></span><h2>特征关系</h2></div><span id="source-label" class="stage-badge"></span></div>
           <div class="space">
             <canvas id="globe" tabindex="0" aria-label="可旋转的三维关系球，方向键旋转，加减键缩放。也可通过下方特征索引选择节点。"></canvas>
