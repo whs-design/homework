@@ -1,0 +1,163 @@
+const purposes = new Set(['shelf', 'compare', 'research']);
+const colors = new Set(['朱红', '墨黑', '暖白', '金赭', '青蓝', '未编码']);
+const tracked = new Set(['demo-shelf', 'demo-compare', 'demo-analysis', 'compare', 'analysis', 'export']);
+const responseHeaders = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'same-origin',
+  'Content-Security-Policy': "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+};
+const json = (data, status = 200) => Response.json(data, {
+  status, headers: { ...responseHeaders, 'Cache-Control': 'no-store' }
+});
+const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
+const clean = (value, max) => String(value ?? '').trim().slice(0, max);
+const time = () => new Date().toISOString();
+const sql = (db, query, ...args) => db.prepare(query).bind(...args);
+
+async function readJSON(request) {
+  if (request.headers.get('Origin') !== new URL(request.url).origin) fail('请求来源无效。', 403);
+  if (!request.headers.get('Content-Type')?.startsWith('application/json')) fail('需要 JSON 请求。', 415);
+  const reader = request.body?.getReader();
+  if (!reader) fail('缺少请求内容。');
+  let body = '';
+  let length = 0;
+  const decoder = new TextDecoder();
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    length += value.length;
+    if (length > 16_384) {
+      await reader.cancel();
+      fail('请求内容过长。', 413);
+    }
+    body += decoder.decode(value, { stream: true });
+  }
+  try {
+    const value = JSON.parse(body + decoder.decode());
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error();
+    return value;
+  } catch {
+    fail('无法读取请求内容。');
+  }
+}
+
+function viewer(request, env) {
+  const id = request.headers.get('oai-authenticated-user-id');
+  if (!id) return null;
+  const email = request.headers.get('oai-authenticated-user-email') || '';
+  return { id, email, admin: Boolean(env.ADMIN_USER_ID && id === env.ADMIN_USER_ID) };
+}
+
+function event(db, owner, feature) {
+  return sql(db, 'INSERT INTO usage_counts VALUES(?,?,1) ON CONFLICT(owner,feature) DO UPDATE SET count=count+1', owner, feature);
+}
+
+function seen(db, owner) {
+  return sql(db, 'UPDATE profiles SET seen=? WHERE id=?', time(), owner);
+}
+
+async function api(request, env, path) {
+  const user = viewer(request, env);
+  const method = request.method;
+  const db = env.DB;
+  if (path === '/api/me' && method === 'GET') {
+    const profile = user ? await sql(db, 'SELECT purpose FROM profiles WHERE id=?', user.id).first() : null;
+    return json({ user: user && { id: user.id, email: user.email, admin: user.admin, purpose: profile?.purpose ?? null } });
+  }
+  if (!user) fail('请先登录。', 401);
+  if (path === '/api/admin' && method === 'GET') {
+    if (!user.admin) fail('仅管理员可以查看统计。', 403);
+    const { results: users } = await sql(db, `SELECT p.id, p.email, p.created, p.seen, p.purpose,
+      (SELECT count(*) FROM projects WHERE owner=p.id) AS projects
+      FROM profiles p ORDER BY p.seen DESC LIMIT 100`).all();
+    const { results: features } = await sql(db, `SELECT u.owner, u.feature, u.count FROM usage_counts u
+      WHERE u.owner IN (SELECT id FROM profiles ORDER BY seen DESC LIMIT 100) ORDER BY u.count DESC`).all();
+    const overview = await sql(db, `SELECT count(*) AS people,
+      (SELECT coalesce(sum(count),0) FROM usage_counts) AS uses FROM profiles`).first();
+    return json({ users: users.map(({id, ...account}) => ({
+      ...account, features: features.filter(row => row.owner === id).map(({ feature, count }) => ({ feature, count }))
+    })), overview });
+  }
+  if (path === '/api/profile' && method === 'POST') {
+    const { purpose } = await readJSON(request);
+    if (!purposes.has(purpose)) fail('请选择使用方向。');
+    const now = time();
+    await sql(db, `INSERT INTO profiles VALUES(?,?,?,?,?) ON CONFLICT(id)
+      DO UPDATE SET purpose=excluded.purpose,email=excluded.email,seen=excluded.seen`,
+    user.id, user.email, purpose, now, now).run();
+    return json({ purpose });
+  }
+  const profile = await sql(db, 'SELECT purpose FROM profiles WHERE id=?', user.id).first();
+  if (!profile) fail('请先选择使用方向，启用个人工作区。', 409);
+  if (path === '/api/usage' && method === 'POST') {
+    const { feature } = await readJSON(request);
+    if (!tracked.has(feature)) fail('未知功能。');
+    await db.batch([event(db, user.id, feature), seen(db, user.id)]);
+    return json({ ok: true });
+  }
+  if (path === '/api/projects' && method === 'GET') {
+    const { results } = await sql(db, 'SELECT id,title,created FROM projects WHERE owner=? ORDER BY created DESC', user.id).all();
+    return json({ projects: results });
+  }
+  if (path === '/api/projects' && method === 'POST') {
+    const title = clean((await readJSON(request)).title, 100);
+    if (!title) fail('请填写项目名称。');
+    const id = crypto.randomUUID();
+    const [created] = await db.batch([
+      sql(db, `INSERT INTO projects SELECT ?,?,?,? WHERE (SELECT count(*) FROM projects WHERE owner=?) < 20`,
+        id, user.id, title, time(), user.id),
+      seen(db, user.id)
+    ]);
+    if (!created.meta.changes) fail('每个账号最多可创建 20 个项目。', 409);
+    await event(db, user.id, 'project').run();
+    return json({ id, title }, 201);
+  }
+  const match = path.match(/^\/api\/projects\/([\da-f-]{36})(?:\/books(?:\/([\da-f-]{36}))?)?$/);
+  if (!match) fail('找不到这个页面。', 404);
+  const [, projectId, bookId] = match;
+  const project = await sql(db, 'SELECT id,title FROM projects WHERE id=? AND owner=?', projectId, user.id).first();
+  if (!project) fail('找不到这个项目。', 404);
+  if (path.endsWith(projectId) && method === 'GET') {
+    const { results } = await sql(db, 'SELECT id,title,author,year,category,color,note FROM books WHERE project=? ORDER BY created DESC', projectId).all();
+    return json({ project, books: results });
+  }
+  if ((path.endsWith('/books') && method === 'POST') || (bookId && method === 'PUT')) {
+    const input = await readJSON(request);
+    const title = clean(input.title, 120);
+    const year = clean(input.year, 4);
+    const color = input.color || '未编码';
+    if (!title || (year && !/^\d{4}$/.test(year)) || !colors.has(color)) fail('请检查书名、年份和色彩分类。');
+    const fields = [title, clean(input.author, 90), year, clean(input.category, 50), color, clean(input.note, 2500)];
+    const id = bookId || crypto.randomUUID();
+    const write = bookId
+      ? sql(db, 'UPDATE books SET title=?,author=?,year=?,category=?,color=?,note=? WHERE id=? AND project=?', ...fields, id, projectId)
+      : sql(db, 'INSERT INTO books SELECT ?,?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM books WHERE project=?) < 200',
+        id, projectId, ...fields, time(), projectId);
+    const [record] = await db.batch([write, seen(db, user.id)]);
+    if (!record.meta.changes) fail(bookId ? '找不到这个样本。' : '每个项目最多可有 200 本样本。', bookId ? 404 : 409);
+    await event(db, user.id, 'book').run();
+    return json({ id }, bookId ? 200 : 201);
+  }
+  fail('这个入口不支持所用操作。', 405);
+}
+
+const worker = {
+  async fetch(request, env) {
+    const path = new URL(request.url).pathname;
+    try {
+      if (path.startsWith('/api/')) return await api(request, env, path);
+      const asset = { '/': ['html', 'text/html'], '/app.css': ['css', 'text/css'], '/app.js': ['js', 'text/javascript'] }[path];
+      if (request.method === 'GET' && asset) {
+        const [kind, type] = asset;
+        return new Response(assets[kind], {
+          headers: { ...responseHeaders, 'Content-Type': type + '; charset=utf-8', 'Cache-Control': 'no-cache' }
+        });
+      }
+      return json({ error: '找不到这个页面。' }, 404);
+    } catch (error) {
+      if (!error.status) console.error(error.message);
+      return json({ error: error.status ? error.message : '工作区暂时无法读取，请稍后重试。' }, error.status || 500);
+    }
+  }
+};
+export default worker;
