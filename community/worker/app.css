@@ -39,3 +39,17 @@ main{min-height:70vh}.hero{position:relative;isolation:isolate;overflow:hidden;b
 @media (max-width: 1050px) {
   .exhibition-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+#account, .auth-links, .invite-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+#account { font-size: .85rem; }
+.auth-panel { max-width: 460px; }
+.auth-panel label { max-width: none; margin: 0 0 12px; }
+.auth-links { margin-top: 14px; font-size: .9rem; }
+.invite-code { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; }
+.invite-code label { flex: 1 1 235px; }
+.invite-row { justify-content: space-between; }

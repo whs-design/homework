@@ -41,14 +41,6 @@ async function readJSON(request) {
   }
 }
 
-function viewer(request, env) {
-  if (wechatPending(env)) return null;
-  const id = request.headers.get('oai-authenticated-user-id');
-  if (!id) return null;
-  const email = request.headers.get('oai-authenticated-user-email') || '';
-  return { id, email, admin: Boolean(env.ADMIN_USER_ID && id === env.ADMIN_USER_ID) };
-}
-
 function event(db, owner, feature) {
   return sql(db, 'INSERT INTO usage_counts VALUES(?,?,1) ON CONFLICT(owner,feature) DO UPDATE SET count=count+1', owner, feature);
 }
@@ -56,8 +48,6 @@ function event(db, owner, feature) {
 function seen(db, owner) {
   return sql(db, 'UPDATE profiles SET seen=? WHERE id=?', time(), owner);
 }
-
-const wechatPending = (env) => env.WECHAT_LOGIN_PENDING === '1';
 
 function exhibition(env) {
   const books = JSON.parse(env.EXHIBITION_BOOKS || '[]').map(row => ({
@@ -72,24 +62,31 @@ function exhibition(env) {
 }
 
 async function api(request, env, path) {
-  const user = viewer(request, env);
   const method = request.method;
   const db = env.DB;
   if (path === '/api/exhibition' && method === 'GET') return json(exhibition(env));
+  if (path.startsWith('/api/auth/')) return authEndpoint(request, env, path);
+  const user = await passwordViewer(request, db);
   if (path === '/api/me' && method === 'GET') {
     const profile = user ? await sql(db, 'SELECT purpose FROM profiles WHERE id=?', user.id).first() : null;
-    return json({ wechatPending: wechatPending(env), user: user && { id: user.id, email: user.email, admin: user.admin, purpose: profile?.purpose ?? null } });
+    return json({ user: user && { username: user.username, admin: user.admin, purpose: profile?.purpose ?? null } });
   }
   if (!user) fail('请先登录。', 401);
+  if (path.startsWith('/api/admin/invites')) return inviteEndpoint(request, db, path, user);
   if (path === '/api/admin' && method === 'GET') {
     if (!user.admin) fail('仅管理员可以查看统计。', 403);
-    const { results: users } = await sql(db, `SELECT p.id, p.email, p.created, p.seen, p.purpose,
-      (SELECT count(*) FROM projects WHERE owner=p.id) AS projects
-      FROM profiles p ORDER BY p.seen DESC LIMIT 100`).all();
-    const { results: features } = await sql(db, `SELECT u.owner, u.feature, u.count FROM usage_counts u
-      WHERE u.owner IN (SELECT id FROM profiles ORDER BY seen DESC LIMIT 100) ORDER BY u.count DESC`).all();
+    const { results: users } = await sql(db, `SELECT a.id, a.username, a.role,
+      coalesce(p.seen,strftime('%Y-%m-%dT%H:%M:%SZ',a.created,'unixepoch')) AS seen, p.purpose,
+      (SELECT count(*) FROM projects WHERE owner=a.id) AS projects
+      FROM auth_accounts a LEFT JOIN profiles p ON a.id=p.id
+      ORDER BY seen DESC, a.id LIMIT 100`).all();
+    const { results: features } = users.length
+      ? await sql(db, `SELECT owner,feature,count FROM usage_counts WHERE owner IN (${users.map(() => '?').join(',')})
+        ORDER BY count DESC`, ...users.map(row => row.id)).all()
+      : { results: [] };
     const overview = await sql(db, `SELECT count(*) AS people,
-      (SELECT coalesce(sum(count),0) FROM usage_counts) AS uses FROM profiles`).first();
+      (SELECT coalesce(sum(u.count),0) FROM usage_counts u JOIN auth_accounts a ON a.id=u.owner) AS uses
+      FROM auth_accounts`).first();
     return json({ users: users.map(({id, ...account}) => ({
       ...account, features: features.filter(row => row.owner === id).map(({ feature, count }) => ({ feature, count }))
     })), overview });

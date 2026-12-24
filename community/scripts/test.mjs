@@ -1,85 +1,146 @@
 import { readFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-const source = await readFile(new URL('../worker/index.js', import.meta.url), 'utf8');
-const html = await readFile(new URL('../worker/index.html', import.meta.url), 'utf8');
-const fixture = 'const assets = ' + JSON.stringify({ html }) + ';\n' + source;
+
+const root = new URL('../', import.meta.url);
+const read = path => readFile(new URL(path, root), 'utf8');
+const [source, auth, html, workspace, accounts] = await Promise.all(
+  ['worker/index.js','worker/auth.js','worker/index.html','drizzle/0000_workspace.sql','drizzle/0001_invite_auth.sql'].map(read)
+);
+const fixture = 'const assets = ' + JSON.stringify({ html }) + ';\n' + auth + '\n' + source;
 const { default: worker } = await import('data:text/javascript;base64,' + Buffer.from(fixture).toString('base64'));
 
-test('guest demo, profile access, sample isolation and administrator usage', async () => {
+function databaseFixture() {
   const database = new DatabaseSync(':memory:');
-  database.exec(await readFile(new URL('../drizzle/0000_workspace.sql', import.meta.url), 'utf8'));
+  database.exec('PRAGMA foreign_keys=ON;');
+  database.exec(workspace);
+  database.exec(accounts);
   const DB = {
     prepare(query) {
       return { bind(...args) {
         const statement = database.prepare(query);
         return {
-          run: async () => ({ meta: statement.run(...args) }),
-          first: async () => statement.get(...args),
-          all: async () => ({ results: statement.all(...args) })
+          run: () => ({ meta: statement.run(...args) }),
+          first: () => statement.get(...args),
+          all: () => ({ results: statement.all(...args) })
         };
       }};
     },
-    batch: (commands) => Promise.all(commands.map(command => command.run()))
+    batch(commands) {
+      database.exec('BEGIN');
+      try {
+        const results = commands.map(command => command.run());
+        database.exec('COMMIT');
+        return results;
+      } catch (error) {
+        database.exec('ROLLBACK');
+        throw error;
+      }
+    }
   };
-  const origin = 'https://test.invalid';
-  const call = (path, id, method = 'GET', data, from = origin) => worker.fetch(new Request(origin + path, {
-    method,
-    headers: {
-      ...(id ? { 'oai-authenticated-user-id': id, 'oai-authenticated-user-email': id+'@example.test' } : {}),
-      ...(data ? { 'Content-Type': 'application/json', Origin: from } : {})
-    },
-    ...(data ? { body: JSON.stringify(data) } : {})
-  }), { DB, ADMIN_USER_ID: 'admin' });
+  return { DB, database };
+}
 
-  assert.match(await (await call('/')).text(), /免登录体验/);
-  assert.equal((await call('/api/projects')).status, 401);
-  assert.equal((await call('/api/projects','one')).status, 409);
-  assert.equal((await call('/api/profile','one','POST',{ purpose: 'compare' },'https://other.invalid')).status,403);
-  assert.equal((await call('/api/profile','one','POST',{ purpose: 'compare' })).status,200);
-  assert.equal((await call('/api/profile','two','POST',{ purpose: 'research' })).status,200);
-  const project = await (await call('/api/projects','one','POST',{title:'only-one'})).json();
-  assert.ok(project.id);
-  assert.equal((await call('/api/projects/'+project.id,'two')).status,404);
-  const books = '/api/projects/'+project.id+'/books';
-  const book = await (await call(books,'one','POST',{title:'sample',year:'2025',color:'朱红',note:'personal text'})).json();
-  assert.ok(book.id);
-  assert.equal((await call(books,'two','POST',{title:'intruder'})).status,404);
-  assert.equal((await call(books+'/'+book.id,'two','PUT',{title:'intruder'})).status,404);
-  assert.equal((await call(books+'/'+book.id,'one','PUT',{title:'edited'})).status,200);
-  const saved = await (await call('/api/projects/'+project.id,'one')).json();
-  assert.equal(saved.books[0].title,'edited');
-  assert.equal((await call('/api/usage','one','POST',{feature:'compare'})).status,200);
-  assert.equal((await call('/api/usage','one','POST',{feature:'analysis'})).status,200);
-  assert.equal((await call('/api/admin','one')).status,403);
-  const stats = await (await call('/api/admin','admin')).json();
-  assert.deepEqual(stats.overview,{people:2,uses:5});
-  assert.deepEqual(stats.users.find(u=>u.email==='one@example.test').features.find(f=>f.feature==='book'),{feature:'book',count:2});
-  assert.doesNotMatch(JSON.stringify(stats), /only-one|edited|personal text/);
-  database.close();
+const origin = 'https://test.invalid';
+const setupCode = '01'.repeat(24);
+const setupHash = createHash('sha256').update(setupCode).digest('hex');
+const config = { ADMIN_USERNAME:'王火山', AUTH_PEPPER:'a'.repeat(64), ADMIN_SETUP_HASH:setupHash };
+const password = 'test password fixture only';
+const cookie = response => response.headers.get('Set-Cookie')?.split(';')[0] || '';
+const api = env => (path, { session, method='GET', data, from=origin, injected } = {}) => worker.fetch(new Request(origin+path, {
+  method,
+  headers: {
+    ...(session ? { Cookie:session } : {}),
+    ...(injected ? { 'oai-authenticated-user-id':injected } : {}),
+    ...(data ? { 'Content-Type':'application/json', Origin:from } : {})
+  },
+  ...(data ? { body:JSON.stringify(data) } : {})
+}), env);
+const post = (call,path,data,session) => call(path,{method:'POST',data,session});
+
+test('first-use admin, one-use invitations, sessions, private projects and usage dashboard', async () => {
+  const { DB, database } = databaseFixture();
+  const call = api({ ...config, DB });
+  try {
+    assert.match(await (await call('/')).text(), /免登录体验/);
+    assert.equal((await call('/api/admin',{injected:'old-admin'})).status,401);
+    assert.equal((await post(call,'/api/auth/setup',{code:'ff'.repeat(24),password})).status,403);
+    const admin = await post(call,'/api/auth/setup',{code:setupCode,password});
+    assert.equal(admin.status,201);
+    assert.match(admin.headers.get('Set-Cookie'), /Secure; HttpOnly; SameSite=Lax/);
+    const adminSession = cookie(admin);
+    assert.equal((await post(call,'/api/auth/setup',{code:setupCode,password})).status,409);
+    assert.deepEqual((await (await call('/api/me',{session:adminSession})).json()).user,
+      {username:'王火山',admin:true,purpose:null});
+
+    const first = await (await post(call,'/api/admin/invites',{label:'first'},adminSession)).json();
+    const second = await (await post(call,'/api/admin/invites',{label:'second'},adminSession)).json();
+    const one = await post(call,'/api/auth/register',{username:'读者甲',password,code:first.code});
+    assert.equal(one.status,201);
+    const oneSession = cookie(one);
+    assert.equal((await post(call,'/api/auth/register',{username:'误用',password,code:first.code})).status,403);
+    assert.equal((await post(call,'/api/auth/register',{username:'王火山',password,code:second.code})).status,409);
+    const two = await post(call,'/api/auth/register',{username:'读者乙',password,code:second.code});
+    assert.equal(two.status,201);
+    const twoSession = cookie(two);
+    assert.equal((await call('/api/admin',{session:oneSession})).status,403);
+    assert.equal((await post(call,'/api/admin/invites',{label:'blocked'},oneSession)).status,403);
+    const inviteList = await (await call('/api/admin/invites',{session:adminSession})).json();
+    assert.doesNotMatch(JSON.stringify(inviteList),new RegExp(first.code+'|'+second.code));
+    assert.equal(inviteList.invites.find(i=>i.label==='first').usedBy,'读者甲');
+    const third = await (await post(call,'/api/admin/invites',{label:'revoked'},adminSession)).json();
+    const pending = await (await call('/api/admin/invites',{session:adminSession})).json();
+    await post(call,'/api/admin/invites/revoke',{ id:pending.invites.find(i=>i.label==='revoked').id },adminSession);
+    assert.equal((await post(call,'/api/auth/register',{username:'误用',password,code:third.code})).status,403);
+
+    assert.equal((await call('/api/projects',{session:oneSession})).status,409);
+    assert.equal((await call('/api/profile',{session:oneSession,method:'POST',data:{purpose:'compare'},from:'https://other.invalid'})).status,403);
+    assert.equal((await post(call,'/api/profile',{purpose:'compare'},oneSession)).status,200);
+    assert.equal((await post(call,'/api/profile',{purpose:'research'},twoSession)).status,200);
+    const project = await (await post(call,'/api/projects',{title:'only-one'},oneSession)).json();
+    assert.ok(project.id);
+    const projectPath = '/api/projects/'+project.id;
+    assert.equal((await call(projectPath,{session:twoSession})).status,404);
+    const book = await (await post(call,projectPath+'/books',{title:'sample',year:'2025',color:'朱红',note:'personal text'},oneSession)).json();
+    assert.ok(book.id);
+    assert.equal((await post(call,projectPath+'/books',{title:'intruder'},twoSession)).status,404);
+    const write = session => call(projectPath+'/books/'+book.id,{session,method:'PUT',data:{title:'edited'}});
+    assert.equal((await write(twoSession)).status,404);
+    assert.equal((await write(oneSession)).status,200);
+    await post(call,'/api/usage',{feature:'compare'},oneSession);
+    await post(call,'/api/usage',{feature:'analysis'},oneSession);
+    const stats = await (await call('/api/admin',{session:adminSession})).json();
+    assert.deepEqual(stats.overview,{people:3,uses:5});
+    assert.deepEqual(stats.users.find(u=>u.username==='读者甲').features.find(f=>f.feature==='book'),{feature:'book',count:2});
+    assert.doesNotMatch(JSON.stringify(stats), /only-one|edited|personal text/);
+    const loggedOut = await post(call,'/api/auth/logout',{},oneSession);
+    assert.match(loggedOut.headers.get('Set-Cookie'),/Max-Age=0/);
+    assert.equal((await call('/api/projects',{session:oneSession})).status,401);
+    assert.equal((await post(call,'/api/auth/login',{username:'读者甲',password:'a different password'})).status,401);
+    const loggedIn = await post(call,'/api/auth/login',{username:'读者甲',password});
+    assert.equal(loggedIn.status,200);
+    assert.equal((await (await call(projectPath,{session:cookie(loggedIn)})).json()).books[0].title,'edited');
+    assert.doesNotMatch(JSON.stringify(database.prepare('SELECT password_hash FROM auth_accounts').all()),new RegExp(password));
+  } finally {
+    database.close();
+  }
 });
 
-test('exhibition exposes only published metadata and pending login closes authenticated routes', async () => {
-  const env = {
-    WECHAT_LOGIN_PENDING: '1',
-    ADMIN_USER_ID: 'admin',
+test('the exhibition remains public and excludes source images and unpublished metadata', async () => {
+  const call = api({
     EXHIBITION_BOOKS: JSON.stringify([{ code:'B01', title:'Sample', category:'Research', year:2020,
       publisher:'Press', isbn:'NOT_PUBLISHED', note:'PRIVATE_DESCRIPTION', file:'PRIVATE_FILE' }]),
     EXHIBITION_COVERS: JSON.stringify([
       { title:'First cover', category:'Comparison', red:50, pixels:100, url:'PRIVATE_IMAGE', note:'PRIVATE_NOTE' },
       { title:'Invalid cover', red:101, pixels:100 }
     ])
-  };
-  const call = path => worker.fetch(new Request('https://test.invalid'+path, {
-    headers: { 'oai-authenticated-user-id':'admin' }
-  }), env);
-  const data = await (await call('/api/exhibition')).json();
-  assert.deepEqual(data, {
+  });
+  assert.deepEqual(await (await call('/api/exhibition')).json(), {
     books: [{code:'B01',title:'Sample',category:'Research',year:2020,publisher:'Press'}],
     covers: [{title:'First cover',category:'Comparison',red:50,pixels:100}]
   });
-  assert.deepEqual(await (await call('/api/me')).json(),{wechatPending:true,user:null});
+  assert.deepEqual(await (await call('/api/me')).json(),{user:null});
   assert.equal((await call('/api/admin')).status,401);
-  assert.equal((await call('/api/projects')).status,401);
 });

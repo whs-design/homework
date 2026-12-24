@@ -1,8 +1,6 @@
 const main = document.querySelector('#main');
 const account = document.querySelector('#account');
 const notice = document.querySelector('#notice');
-const signin = '/signin-with-chatgpt?return_to=%2F%23workspace';
-const signout = '/signout-with-chatgpt?return_to=%2F';
 const colors = ['朱红', '墨黑', '暖白', '金赭', '青蓝', '未编码'];
 const paths = {
   shelf: ['整理图书', '从书架出发，建立书目和封面观察。'],
@@ -23,7 +21,7 @@ const sample = [
 ].map(([title, author, year, category, color, note, motif], id) => ({ id, title, author, year, category, color, note, motif }));
 const prefs = { query: '', category: '', selected: [0, 1], group: 'color', personalSelected: [] };
 let user = null;
-let wechatPending = false;
+let newInvite = '';
 let exhibitionData;
 let exhibitionCategory = '';
 let coverThreshold = 10;
@@ -168,11 +166,31 @@ function directions(current) {
     <p class="muted">启用工作区后，管理员可看见你的账号、最近活动及各功能使用次数。项目和笔记仅在个人工作区显示。</p><button class="button primary">保存入口</button></form>`;
 }
 
+function accountForm(mode) {
+  const setup = mode === 'setup';
+  const registering = mode === 'register';
+  const title = setup ? '管理员首次设置' : registering ? '凭邀请码注册' : '登录个人工作区';
+  const note = setup ? '管理员在这里设置自己的密码。' : registering
+    ? '输入管理员发给你的单次邀请码。' : '使用你的 ScholarSpace 用户名和密码。';
+  const username = setup
+    ? '<label>管理员用户名<input value="王火山" readonly autocomplete="username"></label>'
+    : '<label>用户名<input name="username" required maxlength="32" autocomplete="username"></label>';
+  return head(title, note) + `<form class="panel auth-panel" id="account-form" data-mode="${mode}">
+    ${username}
+    ${setup || registering ? `<label>${setup ? '首次设置代码' : '邀请码'}
+      <input name="code" type="${setup ? 'password' : 'text'}" required maxlength="48" spellcheck="false" autocomplete="off">
+      </label>` : ''}
+    <label>密码<input name="password" type="password" required minlength="15" maxlength="256" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}"></label>
+    ${mode === 'login' ? '' : '<label>再输入一次密码<input name="confirmation" type="password" required autocomplete="new-password"></label><p class="muted">使用 15 到 128 个字符的密码。</p>'}
+    <button class="button primary">${setup ? '保存管理员密码' : registering ? '注册并登录' : '登录'}</button>
+    <div class="auth-links">${mode === 'login' ? '<a href="#register">有邀请码，去注册</a>' : '<a href="#workspace">已有账号，去登录</a>'}
+    <a href="#exhibition">浏览公开展厅</a></div></form>`;
+}
+
 async function workspace() {
-  if (wechatPending) return head('我的工作区', '微信扫码登录正在接入。书架、比较分析和长征研究展厅可直接浏览。') +
-    '<a class="button primary" href="#exhibition">打开长征研究展厅</a>';
-  if (!user) return head('我的工作区','登录后保存个人项目、样本和分析记录。') +
-    `<a class="button primary" target="_top" href="${signin}">通过 ChatGPT 注册 / 登录</a>`;
+  if (!user) return accountForm('login');
+  if (user.admin && !user.purpose) return head('我的工作区','你已用管理员账号登录。') +
+    '<a class="button primary" href="#admin">进入管理后台</a>' + directions(null);
   if (!user.purpose) return head('启用个人工作区','选择使用方向，之后可以随时更改。') + directions(null);
   const { projects } = await request('/api/projects');
   const primary = { shelf:'shelf', compare:'compare', research:'analysis' }[user.purpose];
@@ -207,16 +225,32 @@ async function project(id, view, editing) {
     <button class="button" id="export">导出项目 JSON</button></nav>` + body;
 }
 
+function invitePanel(invites) {
+  const now = Date.now() / 1000;
+  return `<section class="panel"><h2>邀请码</h2>
+    <form class="inline-form" id="invite-form"><label>备注<input name="label" maxlength="80" placeholder="如：课题组试用"></label>
+    <button class="button primary">生成邀请码</button></form>
+    <p class="muted">每个邀请码可注册一个账号，七天内有效。</p>
+    ${newInvite ? `<div class="invite-code"><label>新邀请码<input id="fresh-invite" readonly value="${esc(newInvite)}"></label>
+      <button class="button" id="copy-invite">复制邀请码</button></div>` : ''}
+    <ul class="project-list">${invites.map(i => {
+      const state = i.usedBy ? '已使用 · ' + i.usedBy : i.revoked ? '已撤销' : i.expires <= now ? '已过期' : '可使用';
+      const revoke = !i.usedBy && !i.revoked && i.expires > now
+        ? `<button class="button" data-revoke-invite="${esc(i.id)}">撤销</button>` : '';
+      return `<li class="invite-row"><span><strong>${esc(i.label || '无备注')}</strong><small>${esc(state)} · ${esc(new Date(i.expires*1000).toLocaleDateString('zh-CN'))} 到期</small></span>${revoke}</li>`;
+    }).join('') || '<li class="muted">还没有邀请码。</li>'}</ul></section>`;
+}
+
 async function admin() {
-  const { users, overview } = await request('/api/admin');
-  return head('管理后台','查看功能使用次数和用户常用功能。此页显示最近活跃的 100 位用户。') +
-    `<div class="admin-metrics"><section class="panel"><strong>${overview.people}</strong><span>已启用工作区的账号</span></section>
+  const [{ users, overview }, { invites }] = await Promise.all([request('/api/admin'), request('/api/admin/invites')]);
+  return head('管理后台','此页显示最近活跃的 100 个账号，可管理访客邀请码。') +
+    `<div class="admin-metrics"><section class="panel"><strong>${overview.people}</strong><span>已注册账号</span></section>
     <section class="panel"><strong>${overview.uses}</strong><span>共记录功能使用</span></section></div>
     <div class="panel table"><table><thead><tr><th>账号</th><th>使用次数</th><th>常用功能</th><th>最近活动</th><th>项目</th></tr></thead><tbody>
-    ${users.map(u => `<tr><td>${esc(u.email || '未提供邮箱')}</td><td>${u.features.reduce((sum,x) => sum+x.count,0)}</td>
+    ${users.map(u => `<tr><td>${esc(u.username)}${u.role === 'admin' ? '（管理员）' : ''}</td><td>${u.features.reduce((sum,x) => sum+x.count,0)}</td>
       <td>${u.features.slice(0,3).map(x => esc(features[x.feature])+' × '+x.count).join('、') || '暂无'}</td>
-      <td>${esc(new Date(u.seen).toLocaleString('zh-CN'))}</td><td>${u.projects}</td></tr>`).join('') || '<tr><td colspan="5">暂无已启用的账号。</td></tr>'}
-    </tbody></table></div>`;
+      <td>${esc(new Date(u.seen).toLocaleString('zh-CN'))}</td><td>${u.projects}</td></tr>`).join('') || '<tr><td colspan="5">暂无已注册账号。</td></tr>'}
+    </tbody></table></div>` + invitePanel(invites);
 }
 
 const locationParts = () => (location.hash.slice(1) || 'home').split('/');
@@ -226,13 +260,16 @@ async function render(visit = false) {
   const [route, id, view = 'shelf', editing] = locationParts();
   const nav = route === 'project' || route === 'admin' ? 'workspace' : route === 'analysis' ? 'compare' : route;
   document.querySelectorAll('.top nav a').forEach(a => a.setAttribute('aria-current', a.hash === '#' + nav ? 'page' : 'false'));
-  const auth = user ? `<a class="button" target="_top" href="${signout}">退出</a>` : `<a class="button" target="_top" href="${signin}">注册 / 登录</a>`;
-  account.innerHTML = wechatPending ? '' : auth;
+  account.innerHTML = user
+    ? `<span>${esc(user.username)}</span>${user.admin ? '<a href="#admin">管理后台</a>' : ''}<button class="button" id="logout">退出</button>`
+    : '<a class="button" href="#workspace">登录</a>';
   try {
     let html;
     if (route === 'shelf') html = shelf();
     else if (route === 'compare' || route === 'analysis') html = preview(route);
     else if (route === 'exhibition') html = await exhibition();
+    else if (route === 'setup') html = user ? await workspace() : accountForm('setup');
+    else if (route === 'register') html = user ? await workspace() : accountForm('register');
     else if (route === 'workspace') html = await workspace();
     else if (route === 'project') html = await project(id,view,editing);
     else if (route === 'admin') html = await admin();
@@ -285,6 +322,21 @@ main.addEventListener('change', async e => {
   await render();
 });
 
+account.addEventListener('click', async e => {
+  const button = e.target.closest('#logout');
+  if (!button) return;
+  button.disabled = true;
+  try {
+    await request('/api/auth/logout','POST',{});
+    user = null;
+    newInvite = '';
+    prefs.personalSelected = [];
+    if (location.hash === '#workspace') await render();
+    else location.hash = '#workspace';
+  } catch (error) { report(error.message); }
+  finally { button.disabled = false; }
+});
+
 main.addEventListener('click', async e => {
   const button = e.target.closest('button');
   if (!button) return;
@@ -297,6 +349,25 @@ main.addEventListener('click', async e => {
     prefs.selected = prefs.selected.includes(id) ? prefs.selected.filter(x=>x!==id) : [...prefs.selected,id];
     await render();
     main.querySelector('[data-select="'+id+'"]')?.focus({preventScroll:true});
+  }
+  if (button.dataset.revokeInvite) {
+    button.disabled = true;
+    try {
+      await request('/api/admin/invites/revoke','POST',{id:button.dataset.revokeInvite});
+      newInvite = '';
+      await render();
+      report('邀请码已撤销。');
+    } catch (error) { report(error.message); }
+    finally { button.disabled = false; }
+  }
+  if (button.id === 'copy-invite') {
+    try {
+      await navigator.clipboard.writeText(newInvite);
+      report('已复制。');
+    } catch {
+      document.querySelector('#fresh-invite')?.select();
+      report('已选中邀请码，可手动复制。');
+    }
   }
   if (button.id === 'export') {
     button.disabled = true;
@@ -323,6 +394,23 @@ main.addEventListener('submit', async e => {
   report('');
   const data = Object.fromEntries(new FormData(form));
   try {
+    if (form.id === 'account-form') {
+      const mode = form.dataset.mode;
+      if (mode !== 'login' && data.password !== data.confirmation) throw new Error('两次密码输入不同。');
+      await request('/api/auth/' + mode, 'POST', { username:data.username, password:data.password, code:data.code });
+      ({user} = await request('/api/me'));
+      const destination = user.admin ? '#admin' : '#workspace';
+      if (location.hash === destination) await render();
+      else location.hash = destination;
+      return;
+    }
+    if (form.id === 'invite-form') {
+      const result = await request('/api/admin/invites','POST',data);
+      newInvite = result.code;
+      await render();
+      report('邀请码已生成。');
+      return;
+    }
     if (form.id === 'purpose-form') {
       await request('/api/profile','POST',data);
       user.purpose = data.purpose;
@@ -353,4 +441,4 @@ hero.innerHTML = main.innerHTML.replace('</div>','<a class="button outline" href
   '<span class="hero-caption">书目整理 · 样本对照 · 视觉编码</span>';
 document.body.append(hero);
 window.addEventListener('hashchange', () => { report(''); render(true); window.scrollTo(0,0); });
-request('/api/me').then(data => { user = data.user; wechatPending = data.wechatPending; }).catch(() => {}).finally(() => render(true));
+request('/api/me').then(data => { user = data.user; }).catch(() => {}).finally(() => render(true));
