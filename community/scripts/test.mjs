@@ -59,3 +59,27 @@ test('guest demo, profile access, sample isolation and administrator usage', asy
   assert.doesNotMatch(JSON.stringify(stats), /only-one|edited|personal text/);
   database.close();
 });
+
+test('exhibition exposes only published metadata and pending login closes authenticated routes', async () => {
+  const env = {
+    WECHAT_LOGIN_PENDING: '1',
+    ADMIN_USER_ID: 'admin',
+    EXHIBITION_BOOKS: JSON.stringify([{ code:'B01', title:'Sample', category:'Research', year:2020,
+      publisher:'Press', isbn:'NOT_PUBLISHED', note:'PRIVATE_DESCRIPTION', file:'PRIVATE_FILE' }]),
+    EXHIBITION_COVERS: JSON.stringify([
+      { title:'First cover', category:'Comparison', red:50, pixels:100, url:'PRIVATE_IMAGE', note:'PRIVATE_NOTE' },
+      { title:'Invalid cover', red:101, pixels:100 }
+    ])
+  };
+  const call = path => worker.fetch(new Request('https://test.invalid'+path, {
+    headers: { 'oai-authenticated-user-id':'admin' }
+  }), env);
+  const data = await (await call('/api/exhibition')).json();
+  assert.deepEqual(data, {
+    books: [{code:'B01',title:'Sample',category:'Research',year:2020,publisher:'Press'}],
+    covers: [{title:'First cover',category:'Comparison',red:50,pixels:100}]
+  });
+  assert.deepEqual(await (await call('/api/me')).json(),{wechatPending:true,user:null});
+  assert.equal((await call('/api/admin')).status,401);
+  assert.equal((await call('/api/projects')).status,401);
+});

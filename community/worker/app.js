@@ -23,6 +23,11 @@ const sample = [
 ].map(([title, author, year, category, color, note, motif], id) => ({ id, title, author, year, category, color, note, motif }));
 const prefs = { query: '', category: '', selected: [0, 1], group: 'color', personalSelected: [] };
 let user = null;
+let wechatPending = false;
+let exhibitionData;
+let exhibitionCategory = '';
+let coverThreshold = 10;
+let coverPair = [0, 1];
 let pageVersion = 0;
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -103,6 +108,59 @@ function preview(route) {
     (route === 'compare' ? comparison(sample,prefs.selected,true) : analysis(sample,prefs.group));
 }
 
+function exhibitionBooks(books) {
+  const categories = [...new Set(books.map(book => book.category))];
+  const visible = books.filter(book => !exhibitionCategory || book.category === exhibitionCategory);
+  return `<section class="panel"><h2>研究书目</h2>
+    <label>按研究分类浏览<select id="exhibition-category">
+    ${option('', exhibitionCategory, '全部分类')}${categories.map(name => option(name, exhibitionCategory)).join('')}
+    </select></label>
+    <p class="muted">当前展示 ${visible.length} / ${books.length} 本</p>
+    <div class="table exhibition-table"><table><thead>
+      <tr><th scope="col">样本号</th><th scope="col">书名</th><th scope="col">研究分类</th><th scope="col">出版社</th><th scope="col">年份</th></tr>
+    </thead><tbody>${visible.map(book => `<tr><td>${esc(book.code)}</td><th scope="row">${esc(book.title)}</th>
+      <td>${esc(book.category)}</td><td>${esc(book.publisher)}</td><td>${esc(book.year)}</td></tr>`).join('')}</tbody></table></div>
+    ${books.length ? '' : '<p>书目暂未载入。</p>'}</section>`;
+}
+
+function exhibitionCovers(covers) {
+  if (!covers.length) return '<section class="panel"><h2>封面红色面积对比</h2><p>统计暂未载入。</p></section>';
+  const shown = covers
+    .filter(cover => 100 * cover.red >= coverThreshold * cover.pixels)
+    .sort((a, b) => b.red / b.pixels - a.red / a.pixels);
+  const choices = covers.map((cover, index) => [String(index), cover.title]);
+  const first = covers[coverPair[0]];
+  const second = covers[coverPair[1]];
+  const percent = cover => (100 * cover.red / cover.pixels).toFixed(1) + '%';
+  const pair = first && second && coverPair[0] !== coverPair[1] ? `<div class="cover-pair">
+    <div><strong>${esc(first.title)}</strong><p>${percent(first)}</p></div>
+    <div><strong>${esc(second.title)}</strong><p>${percent(second)}</p></div>
+    <div><span>相差</span><p>${(100 * Math.abs(first.red / first.pixels - second.red / second.pixels)).toFixed(1)} 个百分点</p></div>
+    </div>` : '<p>选择两张不同的封面。</p>';
+  return `<section class="panel"><h2>封面红色面积对比</h2>
+    <p>数据来自此前书展封面比较。${covers.length} 张封面构成独立的对比样本，与左侧 25 本研究书目分别统计。</p>
+    <div class="exhibition-controls"><label>对比样本一<select id="cover-first">
+      ${choices.map(([v,t]) => option(v,String(coverPair[0]),t)).join('')}</select></label>
+      <label>对比样本二<select id="cover-second">
+      ${choices.map(([v,t]) => option(v,String(coverPair[1]),t)).join('')}</select></label></div>
+    ${pair}
+    <label for="cover-threshold">红色面积至少达到 <output id="cover-cutoff">${coverThreshold}%</output></label>
+    <input id="cover-threshold" type="range" min="0" max="100" value="${coverThreshold}">
+    <div id="exhibition-bars"><p class="muted">符合条件 ${shown.length} / ${covers.length} 张。每张图的百分比以该图总像素为分母。</p>
+    <div class="bars exhibition-bars">${shown.map(cover => `<div>
+      <span>${esc(cover.title)}</span><progress value="${cover.red}" max="${cover.pixels}" aria-label="${esc(cover.title)}"></progress>
+      <b>${percent(cover)}</b></div>`).join('') || '<p>此阈值下没有样本。</p>'}</div></div>
+    <p class="muted">数据来源：<a href="https://lib.xiyi.edu.cn/info/1214/7802.htm" target="_blank" rel="noopener noreferrer">西安医学院图书馆长征主题书展</a></p></section>`;
+}
+
+async function exhibition() {
+  exhibitionData ??= await request('/api/exhibition');
+  const { books, covers } = exhibitionData;
+  const count = new Set(books.map(book => book.category)).size;
+  return head('长征研究展厅', `研究书目 ${books.length} 本 · ${count} 个研究分类 · 书展封面对比 ${covers.length} 张`) +
+    '<div class="exhibition-grid">' + exhibitionBooks(books) + exhibitionCovers(covers) + '</div>';
+}
+
 function directions(current) {
   return `<form id="purpose-form" class="panel"><h2>${current ? '更改默认入口' : '你想先做什么？'}</h2>
     <div class="direction-grid">${Object.entries(paths).map(([id,[title,desc]]) =>
@@ -111,6 +169,8 @@ function directions(current) {
 }
 
 async function workspace() {
+  if (wechatPending) return head('我的工作区', '微信扫码登录正在接入。书架、比较分析和长征研究展厅可直接浏览。') +
+    '<a class="button primary" href="#exhibition">打开长征研究展厅</a>';
   if (!user) return head('我的工作区','登录后保存个人项目、样本和分析记录。') +
     `<a class="button primary" target="_top" href="${signin}">通过 ChatGPT 注册 / 登录</a>`;
   if (!user.purpose) return head('启用个人工作区','选择使用方向，之后可以随时更改。') + directions(null);
@@ -167,11 +227,12 @@ async function render(visit = false) {
   const nav = route === 'project' || route === 'admin' ? 'workspace' : route === 'analysis' ? 'compare' : route;
   document.querySelectorAll('.top nav a').forEach(a => a.setAttribute('aria-current', a.hash === '#' + nav ? 'page' : 'false'));
   const auth = user ? `<a class="button" target="_top" href="${signout}">退出</a>` : `<a class="button" target="_top" href="${signin}">注册 / 登录</a>`;
-  account.innerHTML = auth;
+  account.innerHTML = wechatPending ? '' : auth;
   try {
     let html;
     if (route === 'shelf') html = shelf();
     else if (route === 'compare' || route === 'analysis') html = preview(route);
+    else if (route === 'exhibition') html = await exhibition();
     else if (route === 'workspace') html = await workspace();
     else if (route === 'project') html = await project(id,view,editing);
     else if (route === 'admin') html = await admin();
@@ -186,6 +247,13 @@ async function render(visit = false) {
 }
 
 main.addEventListener('input', e => {
+  if (e.target.id === 'cover-threshold') {
+    coverThreshold = Number(e.target.value);
+    const updated = new DOMParser().parseFromString(exhibitionCovers(exhibitionData.covers), 'text/html');
+    document.querySelector('#cover-cutoff').textContent = coverThreshold + '%';
+    document.querySelector('#exhibition-bars').replaceChildren(...updated.querySelector('#exhibition-bars').children);
+    return;
+  }
   if (e.target.id !== 'query') return;
   prefs.query = e.target.value;
   const parsed = new DOMParser().parseFromString(shelf(), 'text/html');
@@ -194,6 +262,13 @@ main.addEventListener('input', e => {
 
 main.addEventListener('change', async e => {
   const el = e.target;
+  if (el.id === 'exhibition-category' || el.id === 'cover-first' || el.id === 'cover-second') {
+    if (el.id === 'exhibition-category') exhibitionCategory = el.value;
+    else coverPair[el.id === 'cover-first' ? 0 : 1] = Number(el.value);
+    await render();
+    document.getElementById(el.id)?.focus({ preventScroll: true });
+    return;
+  }
   if (el.id === 'category') prefs.category = el.value;
   else if (el.id === 'group') prefs.group = el.value;
   else if (el.dataset.choice != null) {
@@ -274,8 +349,8 @@ main.addEventListener('submit', async e => {
 const hero = document.createElement('template');
 const objects = '<div class="hero-objects" aria-hidden="true">' + [sample[2], sample[0]].map(cover).join('') + '</div>';
 hero.id = 'hero-template';
-hero.innerHTML = main.innerHTML.replace('</div>','<a class="button outline" href="#workspace">开启个人工作区</a></div>' + objects) +
+hero.innerHTML = main.innerHTML.replace('</div>','<a class="button outline" href="#exhibition">长征研究展厅</a></div>' + objects) +
   '<span class="hero-caption">书目整理 · 样本对照 · 视觉编码</span>';
 document.body.append(hero);
 window.addEventListener('hashchange', () => { report(''); render(true); window.scrollTo(0,0); });
-request('/api/me').then(data => { user = data.user; }).catch(() => {}).finally(() => render(true));
+request('/api/me').then(data => { user = data.user; wechatPending = data.wechatPending; }).catch(() => {}).finally(() => render(true));

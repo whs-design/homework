@@ -9,3 +9,33 @@ main{min-height:70vh}.hero{position:relative;isolation:isolate;overflow:hidden;b
 .direction-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr));gap:10px;margin-top:13px}.direction-grid label{padding:11px;border:1px solid var(--line);border-radius:8px;cursor:pointer}.direction-grid label:has(:checked){background:#f8e8dd;border-color:#c99c8b}.direction-grid span{color:var(--quiet);font-weight:450}.project-list{list-style:none;margin:13px 0 0;padding:0}.project-list li{padding:8px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.project-list small{display:block;color:var(--quiet)}.admin-metrics .panel>*{display:block}.admin-metrics strong{font-size:2.1rem;color:var(--red)}.table{overflow:auto}table{width:100%;border-collapse:collapse}th,td{padding:10px;text-align:left;border-bottom:1px solid var(--line)}.muted{color:var(--quiet)}#notice{position:fixed;z-index:4;inset:auto 22px 22px auto;background:var(--deep);color:white;padding:10px 16px;border-radius:10px;max-width:calc(100% - 44px)}#notice:empty{display:none}footer{display:flex;justify-content:space-between;gap:10px;padding:24px 0;border-top:1px solid var(--line);margin-top:24px;color:var(--quiet);font-size:.85rem}
 @media(max-width:800px){.top,main,footer{width:calc(100% - 28px)}.top{flex-wrap:wrap;padding:13px 0}.top nav{order:3;width:100%;gap:4px}.hero{min-height:0}.hero-objects{opacity:.6;right:3%;top:6%}.hero p{max-width:24em}.work-grid{grid-template-columns:1fr}}
 @media(max-width:540px){.home-paths{grid-template-columns:1fr}.hero-objects{display:none}.hero h1{font-size:2.5rem}.hero .button{margin-top:13px}.top nav a{padding:7px 8px}.brand{font-size:1.14rem}.page-head{padding-top:14px}.tabs .button{margin-left:0}.table{padding:7px}}
+
+.exhibition-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 15px;
+}
+.exhibition-table { padding: 0; margin-top: 12px; }
+.exhibition-table th[scope=row] { font-weight: 660; }
+.exhibition-table th:first-child, .exhibition-table td:first-child { white-space: nowrap; }
+.exhibition-table td, .exhibition-table th { padding: 8px; font-size: .86rem; }
+.exhibition-controls, .cover-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.cover-pair {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: #f8e8dd;
+  border-radius: 9px;
+  margin: 14px 0;
+  padding: 10px;
+  font-size: .88rem;
+}
+.cover-pair p { color: var(--deep); margin: 4px 0 0; font-weight: 700; }
+.exhibition-bars > div { grid-template-columns: minmax(110px, 1.6fr) minmax(35px, 1fr) 52px; }
+#cover-threshold { width: 100%; accent-color: var(--red); }
+@media (max-width: 1050px) {
+  .exhibition-grid { grid-template-columns: minmax(0, 1fr); }
+}

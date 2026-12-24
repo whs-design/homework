@@ -42,6 +42,7 @@ async function readJSON(request) {
 }
 
 function viewer(request, env) {
+  if (wechatPending(env)) return null;
   const id = request.headers.get('oai-authenticated-user-id');
   if (!id) return null;
   const email = request.headers.get('oai-authenticated-user-email') || '';
@@ -56,13 +57,28 @@ function seen(db, owner) {
   return sql(db, 'UPDATE profiles SET seen=? WHERE id=?', time(), owner);
 }
 
+const wechatPending = (env) => env.WECHAT_LOGIN_PENDING === '1';
+
+function exhibition(env) {
+  const books = JSON.parse(env.EXHIBITION_BOOKS || '[]').map(row => ({
+    code: String(row.code), title: String(row.title), category: String(row.category),
+    publisher: String(row.publisher ?? ''), year: row.year ?? ''
+  }));
+  const covers = JSON.parse(env.EXHIBITION_COVERS || '[]')
+    .filter(row => Number.isInteger(row.pixels) && Number.isInteger(row.red)
+      && row.pixels > 0 && row.red >= 0 && row.red <= row.pixels)
+    .map(row => ({ title: String(row.title), category: String(row.category), red: row.red, pixels: row.pixels }));
+  return { books, covers };
+}
+
 async function api(request, env, path) {
   const user = viewer(request, env);
   const method = request.method;
   const db = env.DB;
+  if (path === '/api/exhibition' && method === 'GET') return json(exhibition(env));
   if (path === '/api/me' && method === 'GET') {
     const profile = user ? await sql(db, 'SELECT purpose FROM profiles WHERE id=?', user.id).first() : null;
-    return json({ user: user && { id: user.id, email: user.email, admin: user.admin, purpose: profile?.purpose ?? null } });
+    return json({ wechatPending: wechatPending(env), user: user && { id: user.id, email: user.email, admin: user.admin, purpose: profile?.purpose ?? null } });
   }
   if (!user) fail('请先登录。', 401);
   if (path === '/api/admin' && method === 'GET') {
