@@ -1,8 +1,8 @@
 const main = document.querySelector('#main');
 const account = document.querySelector('#account');
 const notice = document.querySelector('#notice');
-const signin = '/signin-with-chatgpt?returnTo=%2F%23workspace';
-const signout = '/signout-with-chatgpt?returnTo=%2F';
+const signin = '/signin-with-chatgpt?return_to=%2F%23workspace';
+const signout = '/signout-with-chatgpt?return_to=%2F';
 const colors = ['朱红', '墨黑', '暖白', '金赭', '青蓝', '未编码'];
 const paths = {
   shelf: ['整理图书', '从书架出发，建立书目和封面观察。'],
@@ -73,11 +73,13 @@ function shelf() {
 function analysis(books, group = 'color') {
   const counts = new Map();
   for (const b of books) {
-    const value = b[group] && b[group] !== '未编码' ? b[group] : '未填写';
+    const value = group === 'categoryColor'
+      ? (b.category || '类别未填写') + ' · ' + (b.color || '未编码')
+      : b[group] && b[group] !== '未编码' ? b[group] : '未填写';
     counts.set(value, (counts.get(value) || 0) + 1);
   }
   return `<section class="panel"><h2>样本分布</h2>
-    <label>统计维度<select id="group">${[['color','主色编码'],['year','出版年份'],['category','图书类别']].map(([v,t]) => option(v,group,t)).join('')}</select></label>
+    <label>统计维度<select id="group">${[['color','主色编码'],['year','出版年份'],['category','图书类别'],['categoryColor','类别 × 主色']].map(([v,t]) => option(v,group,t)).join('')}</select></label>
     <p class="muted">统计单位为图书，分母为当前 ${books.length} 本样本，包含未填写的记录。</p>
     <div class="bars">${[...counts].sort((a,b) => b[1]-a[1]).map(([value, n]) => `
       <div><span>${esc(value)}</span><progress value="${n}" max="${books.length}" aria-label="${esc(value)}"></progress><b>${n} / ${books.length}</b></div>`).join('') || '<p>添加图书后查看样本分布。</p>'}</div></section>`;
