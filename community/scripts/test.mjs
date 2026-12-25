@@ -6,15 +6,16 @@ import test from 'node:test';
 
 const root = new URL('../', import.meta.url);
 const read = path => readFile(new URL(path, root), 'utf8');
-const [source, auth, html, workspace, accounts] = await Promise.all(
-  ['worker/index.js','worker/auth.js','worker/index.html','drizzle/0000_workspace.sql','drizzle/0001_invite_auth.sql'].map(read)
+const [source, auth, html, workspace, accounts, observations] = await Promise.all(
+  ['worker/index.js','worker/auth.js','worker/index.html','drizzle/0000_workspace.sql','drizzle/0001_invite_auth.sql',
+    'drizzle/0002_book_observations.sql'].map(read)
 );
 const preview = { path:'/covers/B01.jpg', isbn:'9787548078685', year:'2021',
   source:'https://example.com/b01', provider:'Example Press', kind:'正封' };
 const fixture = 'const assets = ' + JSON.stringify({
   '/':{type:'text/html',body:html},
   [preview.path]:{type:'image/jpeg',binary:true,body:'/9j/'}
-}) + ';\nconst bookCovers = ' + JSON.stringify({ B01:preview }) + ';\n' + auth + '\n' + source;
+}) + ';\nconst bookCovers = ' + JSON.stringify({ B01:preview }) + ';\nconst dimensionIds = new Set(["layout"]);\n' + auth + '\n' + source;
 const { default: worker } = await import('data:text/javascript;base64,' + Buffer.from(fixture).toString('base64'));
 
 function databaseFixture() {
@@ -22,6 +23,7 @@ function databaseFixture() {
   database.exec('PRAGMA foreign_keys=ON;');
   database.exec(workspace);
   database.exec(accounts);
+  database.exec(observations);
   const DB = {
     prepare(query) {
       return { bind(...args) {
@@ -120,13 +122,21 @@ test('first-use admin, one-use invitations, sessions, private projects and usage
     assert.deepEqual(stats.overview,{people:3,uses:5});
     assert.deepEqual(stats.users.find(u=>u.username==='读者甲').features.find(f=>f.feature==='book'),{feature:'book',count:2});
     assert.doesNotMatch(JSON.stringify(stats), /only-one|edited|personal text/);
+    const observationPath = projectPath+'/books/'+book.id+'/observations/layout';
+    const writeObservation = session => call(observationPath,{session,method:'PUT',data:{observation:'p. 12 · 双栏'}});
+    assert.equal((await writeObservation(twoSession)).status,404);
+    assert.equal((await writeObservation(adminSession)).status,409);
+    assert.equal((await writeObservation(oneSession)).status,200);
+    assert.equal((await call(projectPath,{session:twoSession})).status,404);
     const loggedOut = await post(call,'/api/auth/logout',{},oneSession);
     assert.match(loggedOut.headers.get('Set-Cookie'),/Max-Age=0/);
     assert.equal((await call('/api/projects',{session:oneSession})).status,401);
     assert.equal((await post(call,'/api/auth/login',{username:'读者甲',password:'a different password'})).status,401);
     const loggedIn = await post(call,'/api/auth/login',{username:'读者甲',password});
     assert.equal(loggedIn.status,200);
-    assert.equal((await (await call(projectPath,{session:cookie(loggedIn)})).json()).books[0].title,'edited');
+    const saved = (await (await call(projectPath,{session:cookie(loggedIn)})).json()).books[0];
+    assert.equal(saved.title,'edited');
+    assert.deepEqual(saved.observations,{layout:'p. 12 · 双栏'});
     assert.doesNotMatch(JSON.stringify(database.prepare('SELECT password_hash FROM auth_accounts').all()),new RegExp(password));
   } finally {
     database.close();

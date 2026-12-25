@@ -76,7 +76,9 @@ function render(options={}){
     return;
   }
   const tabs=mainNav.map(([name,title,,ico])=>
-    '<a class="workspace-tab '+(name===view?'active':'')+'" href="#'+name+'" '+(name===view?'aria-current="page"':'')+'>'+icon(ico)+'<span>'+title+'</span></a>').join('');
+    '<a class="workspace-tab '+(name===view?'active':'')+'" href="#'+name+'" '+(name===view?'aria-current="page"':'')+'>'+icon(ico)+'<span>'+title+'</span></a>').join('')+
+    '<a class="workspace-tab" href="/globe.html?project='+encodeURIComponent(t.p.id)+'">'+icon('globe')+'<span>球形图谱</span></a>'+
+    '<a class="workspace-tab" href="http://localhost:4174/#workspace">'+icon('users')+'<span>账号工作区</span></a>';
   app.innerHTML='<div class="studio-shell"><header class="studio-header"><div class="studio-nav">'+
     '<a class="studio-brand" href="#archive"><span class="mark"></span><span><strong>ScholarSpace</strong><small>出版视觉档案</small></span></a>'+
     '<div class="studio-tools">'+

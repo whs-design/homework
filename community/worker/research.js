@@ -1,3 +1,4 @@
+import { comparisonDimension, comparisonDimensions } from '/graph/comparison-dimensions.js';
 import { archiveWall } from '/graph/workspace.js';
 import { esc } from '/graph/ui.js';
 
@@ -51,20 +52,29 @@ export function researchBook(book) {
       <a class="button" href="#cases/${encodeURIComponent(book.code)}">和另一本书比较</a></div></div></section>`;
 }
 
-export function researchCases(books, selected) {
+export function researchCases(books, selected, dimensionId) {
   const [first, second] = selected;
+  const dimension = comparisonDimension(dimensionId) || comparisonDimensions[0];
   const choices = book => books.map(other => `<option value="${esc(other.code)}"${book?.code===other.code?' selected':''}>
     ${esc(other.code+' · '+other.title)}</option>`).join('');
   const rows = [['类别','category'],['出版年份','year'],['出版社','publisher']];
   const comparison = !first || !second || first.code===second.code ? '<p>请选择两本不同的图书。</p>' :
-    `<div class="table"><table><thead><tr><th scope="col">比较项目</th>
+    `<div class="public-compare-previews">${selected.map(book => `<figure class="book-cover">
+      ${book.cover ? `<a href="${bookHref(book)}"><img src="${esc(book.cover.path)}" alt="${esc(book.title)}的封面"></a>`
+        : '<p class="cover-pending">同版封面待核验</p>'}
+      <figcaption><a href="${bookHref(book)}">${esc(book.title)}</a></figcaption></figure>`).join('')}</div>
+    <div class="table"><table><thead><tr><th scope="col">比较项目</th>
       <th scope="col"><a href="${bookHref(first)}">${esc(first.title)}</a></th>
       <th scope="col"><a href="${bookHref(second)}">${esc(second.title)}</a></th></tr></thead><tbody>
       ${rows.map(([label,key]) => `<tr><th scope="row">${label}</th><td>${esc(first[key] || '未著录')}</td><td>${esc(second[key] || '未著录')}</td></tr>`).join('')}
       </tbody></table></div>`;
-  return `<section class="panel"><h2>两书并排</h2><p>对照研究分类和出版信息。</p>
+  return `<section class="panel"><h2>两书并排</h2>
     <div class="exhibition-controls"><label>样本一<select id="case-first">${choices(first)}</select></label>
     <label>样本二<select id="case-second">${choices(second)}</select></label></div>
+    <label>比较维度<select id="case-dimension">${comparisonDimensions.map(item =>
+      `<option value="${esc(item.id)}"${item.id === dimension.id ? ' selected' : ''}>${esc(item.title)}</option>`).join('')}</select></label>
+    <p>${esc(dimension.observe)}</p><p class="muted">${esc(dimension.question)}</p>
     ${comparison}
+    <a class="button primary" href="#workspace">在个人项目中进行比较</a>
   </section>`;
 }

@@ -75,6 +75,12 @@ main{min-height:70vh}.hero{position:relative;isolation:isolate;overflow:hidden;b
 .book-cover figcaption, .cover-pending { font-size:.84rem; margin:10px 0 0; }
 .book-cover figcaption a { text-decoration:underline; text-underline-offset:3px; }
 .cover-pending { flex-basis:100%; }
+.public-compare-previews { display:flex; flex-wrap:wrap; gap:20px; margin:18px 0; }
+.public-compare-previews .book-cover { flex-basis:170px; }
+.public-compare-previews img { height:220px; }
+.observation-form textarea { width:100%; }
+.observation-form { display:grid; gap:10px; }
+.observation-form .button { justify-self:start; }
 .book-profile dl { display:grid; grid-template-columns:auto 1fr; gap:8px 20px; }
 .book-profile dt { font-weight:650; }
 .book-profile dd { margin:0; }

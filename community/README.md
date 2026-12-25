@@ -18,4 +18,14 @@
 
 ## 账号部署
 
+### 本地账号工作区
+
+在本目录执行 `node scripts/build.mjs` 和 `node scripts/local.mjs`。首次打开 `http://localhost:4174/#setup`，从终端标出的 `data/community/admin-setup.txt` 读取设置代码，为「王火山」设置密码。之后从 `/#workspace` 登录，再从 `/#admin` 生成邀请码。
+
+本地账号及个人项目存放在 `data/community/`。备份本地账号时保留该目录中的数据库和 `account-secret.txt`，与论文研究数据库分别保存。公开站的账号、邀请码和个人项目保存在各自部署环境。外地访客通过公开站注册。
+
+个人工作区中先新建项目和图书，再打开「并排比较」。按 14 个维度填写观察和页码，可查看比较矩阵或导出包含观察记录的 JSON。
+
+### 公开站账号
+
 为 Sites 配置 `ADMIN_USERNAME`、`ADMIN_SETUP_HASH` 和 `AUTH_PEPPER`。将后两项保存为服务器端秘密。初次设置需要一个高熵、48 位十六进制随机代码，`ADMIN_SETUP_HASH` 保存其 SHA-256 摘要。首次浏览 `/#setup` 时由管理员输入该代码并设置密码。数据库只允许创建一个管理员，首次设置完成后可删除初始化代码的摘要。保留 `AUTH_PEPPER`，现有密码依赖这个值验证。此版本暂无邮件找回密码。

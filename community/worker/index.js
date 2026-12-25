@@ -127,14 +127,35 @@ async function api(request, env, path) {
     await event(db, user.id, 'project').run();
     return json({ id, title }, 201);
   }
-  const match = path.match(/^\/api\/projects\/([\da-f-]{36})(?:\/books(?:\/([\da-f-]{36}))?)?$/);
+  const match = path.match(/^\/api\/projects\/([\da-f-]{36})(?:\/books(?:\/([\da-f-]{36})(?:\/observations\/([a-z-]+))?)?)?$/);
   if (!match) fail('找不到这个页面。', 404);
-  const [, projectId, bookId] = match;
+  const [, projectId, bookId, dimension] = match;
   const project = await sql(db, 'SELECT id,title FROM projects WHERE id=? AND owner=?', projectId, user.id).first();
   if (!project) fail('找不到这个项目。', 404);
+  if (dimension && method === 'PUT') {
+    if (!dimensionIds.has(dimension)) fail('未知比较维度。', 404);
+    const book = await sql(db, 'SELECT id FROM books WHERE id=? AND project=?', bookId, projectId).first();
+    if (!book) fail('找不到这个样本。', 404);
+    const observation = clean((await readJSON(request)).observation, 2500);
+    const write = observation
+      ? sql(db, `INSERT INTO book_observations VALUES(?,?,?) ON CONFLICT(book,dimension)
+          DO UPDATE SET observation=excluded.observation`, bookId, dimension, observation)
+      : sql(db, 'DELETE FROM book_observations WHERE book=? AND dimension=?', bookId, dimension);
+    await db.batch([write, seen(db, user.id), event(db, user.id, 'observation')]);
+    return json({ ok:true });
+  }
+  if (dimension) fail('这个入口不支持所用操作。', 405);
   if (path.endsWith(projectId) && method === 'GET') {
-    const { results } = await sql(db, 'SELECT id,title,author,year,category,color,note FROM books WHERE project=? ORDER BY created DESC', projectId).all();
-    return json({ project, books: results });
+    const [{ results:books }, { results:observations }] = await Promise.all([
+      sql(db, 'SELECT id,title,author,year,category,color,note FROM books WHERE project=? ORDER BY created DESC', projectId).all(),
+      sql(db, `SELECT o.book,o.dimension,o.observation FROM book_observations o
+        JOIN books b ON b.id=o.book WHERE b.project=? ORDER BY o.dimension`, projectId).all()
+    ]);
+    const byBook = Map.groupBy(observations, row => row.book);
+    for (const book of books) {
+      book.observations = Object.fromEntries((byBook.get(book.id) || []).map(row => [row.dimension,row.observation]));
+    }
+    return json({ project, books });
   }
   if ((path.endsWith('/books') && method === 'POST') || (bookId && method === 'PUT')) {
     const input = await readJSON(request);

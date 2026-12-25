@@ -89,7 +89,9 @@ function archive(s,t,key){
     '<section class="summary-tile summary-vermilion"><div class="summary-label">'+icon('images')+'图像采集</div><div class="summary-number">'+withImages+'<small> / '+all.length+' 本</small></div><p>已有原图的样本</p>'+
     '<div class="summary-progress" role="progressbar" aria-label="已有原图的图书数" aria-valuemin="0" aria-valuemax="'+(all.length||1)+'" aria-valuenow="'+withImages+'"><i style="--progress:'+(all.length?withImages/all.length*100:0)+'%"></i></div></section>'+
     '<section class="summary-tile summary-rose"><div class="summary-label">'+icon('columns-2')+'比较研究</div><div class="summary-number">'+t.all('comparison').length+'<small> 份报告</small></div>'+link('打开比较工作台','#comparison')+'</section>'+
-    '<section class="summary-tile summary-white"><div class="summary-label">'+icon('network')+'知识图谱</div>'+link('查看研究关系','#graph')+'</section></aside>';
+    '<section class="summary-tile summary-white"><div class="summary-label">'+icon('network')+'知识图谱</div>'+
+    link('打开球形图谱','/globe.html?project='+encodeURIComponent(t.p.id),'globe')+
+    link('查看研究关系','#graph')+'</section></aside>';
   return '<header class="shelf-intro"><div><p class="eyebrow">'+esc(t.p.name||'研究项目')+'</p><h1>样本书架</h1><p class="shelf-meta"><span><b>'+all.length+'</b> 本图书</span><span><b>'+allTypes.length+'</b> 个类别</span><span><b>'+s.data.summary.assets+'</b> 张原图</span></p></div><div class="shelf-actions actions">'+button('导入书目','import-books','import')+button('新增图书','new-book','plus','primary')+'</div></header>'+
     '<div class="shelf-toolbar toolbar"><div class="catalog-tabs" role="group" aria-label="图书类别">'+[['','全部'],...allTypes.map(type=>[type,type])].map(([value,label])=>
       '<button type="button" data-act="wall-category" data-value="'+esc(value)+'" aria-pressed="'+(s.category===value)+'">'+esc(label)+'</button>').join('')+'</div>'+

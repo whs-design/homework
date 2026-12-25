@@ -1,3 +1,4 @@
+import { comparisonDimension, comparisonDimensions } from '/graph/comparison-dimensions.js';
 import { researchShelf, researchBook, researchCases } from '/research.js';
 const main = document.querySelector('#main');
 const account = document.querySelector('#account');
@@ -13,7 +14,7 @@ const features = {
   'research-shelf': '研究样本书架',
   'research-analysis': '研究比较与分析',
   'demo-shelf': '演示书架', 'demo-compare': '演示对比', 'demo-analysis': '演示分析',
-  project: '创建项目', book: '录入或编辑样本', compare: '个人对比', analysis: '个人分析', export: '项目导出'
+  project: '创建项目', book: '录入或编辑样本', compare: '个人对比', analysis: '个人分析', observation: '保存维度观察', export: '项目导出'
 };
 const sample = [
   ['松间邮路','沈微','2024','纪实','朱红','封面以低位主标题和弧形路线构建行进感。','route'],
@@ -23,12 +24,12 @@ const sample = [
   ['渡口笔记','苏野','2025','纪实','青蓝','竖向标题和层叠横纹延伸画面深度。','river'],
   ['风经过的时候','林柯','2022','故事读本','朱红','大面积单色配合窄幅几何画面，压缩焦点范围。','line']
 ].map(([title, author, year, category, color, note, motif], id) => ({ id, title, author, year, category, color, note, motif }));
-const prefs = { query: '', category: '', selected: [0, 1], group: 'color', personalSelected: [] };
+const prefs = { query: '', category: '', selected: [0, 1], group: 'color', personalSelected: [], dimension:'color' };
 let user = null;
 let newInvite = '';
 let exhibitionData;
 let exhibitionRequest;
-const researchState = { category:'', query:'', focus:'', second:'', group:'category' };
+const researchState = { category:'', query:'', focus:'', second:'', group:'category', dimension:'cover' };
 let exhibitionCategory = '';
 let coverThreshold = 10;
 let coverPair = [0, 1];
@@ -87,7 +88,7 @@ async function researchAnalysis(route, code) {
     researchTabs(route) + analysis(books,researchState.group,true);
   const first = books.find(book=>book.code===code) ?? books[0];
   const second = books.find(book=>book.code===researchState.second && book!==first) ?? books.find(book=>book!==first);
-  return head('比较与分析','选择研究样本逐项对照。') + researchTabs(route) + researchCases(books,[first,second]);
+  return head('比较与分析','选择研究样本逐项对照。') + researchTabs(route) + researchCases(books,[first,second],researchState.dimension);
 }
 
 function centerShelf() {
@@ -248,12 +249,34 @@ function editor(book) {
     <button class="button primary">保存样本</button></form>`;
 }
 
+function personalComparison(books, ids) {
+  const dimension = comparisonDimension(prefs.dimension) || comparisonDimensions[0];
+  const selected = books.filter(book => ids.includes(book.id));
+  return `<section class="panel"><h2>多维样本比较</h2>
+    <div class="book-select">${books.map(book => `<label><input type="checkbox" data-choice="${esc(book.id)}"
+      ${ids.includes(book.id) ? ' checked' : ''}> ${esc(book.title)}</label>`).join('')}</div>
+    <p class="muted">${selected.length < 2 ? '请选择 2–4 本。' : '按维度记录观察、页码和依据。'}</p>
+    <label>比较维度<select id="personal-dimension">${comparisonDimensions.map(item => option(item.id,dimension.id,item.title)).join('')}</select></label>
+    <p>${esc(dimension.observe)}</p><p class="muted">${esc(dimension.question)}</p>
+    <div class="compare-grid">${selected.map(book => `<article><h3>${esc(book.title)}</h3>
+      ${dimension.id === 'color' ? `<p>主色编码 · ${esc(book.color || '未编码')}</p>` : ''}
+      <form class="observation-form" data-book="${esc(book.id)}" data-dimension="${esc(dimension.id)}">
+        <label>研究观察<textarea name="observation" rows="5" maxlength="2500"
+          placeholder="记录页码、观察与判断依据">${esc(book.observations?.[dimension.id])}</textarea></label>
+        <button class="button">保存观察</button></form></article>`).join('')}</div>
+    ${selected.length >= 2 ? `<details><summary>比较矩阵</summary><div class="table"><table><thead><tr><th scope="col">维度</th>
+      ${selected.map(book => `<th scope="col">${esc(book.title)}</th>`).join('')}</tr></thead><tbody>
+      ${comparisonDimensions.map(item => `<tr><th scope="row">${esc(item.title)}</th>${selected.map(book =>
+        `<td>${esc(book.observations?.[item.id] || '未记录')}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>` : ''}
+    </section>`;
+}
+
 async function project(id, view, editing) {
   const data = await request('/api/projects/' + id);
   const { project, books } = data;
   const link = '#project/' + project.id + '/';
   const chosen = prefs.personalSelected.filter(id => books.some(b => b.id === id));
-  const body = view === 'analysis' ? analysis(books,prefs.group) : view === 'compare' ? comparison(books,chosen,false) :
+  const body = view === 'analysis' ? analysis(books,prefs.group) : view === 'compare' ? personalComparison(books,chosen) :
     `<div class="work-grid">${editor(books.find(b=>b.id===editing))}
     <section class="panel"><h2>项目书目</h2><ul class="project-list">${books.map(b=>
       `<li><a href="${link}shelf/${b.id}">${esc(b.title)}</a><small>${esc(b.category || '未分类')} · ${esc(b.color)}</small></li>`).join('') || '<li class="muted">添加一本书开始记录。</li>'}</ul></section></div>`;
@@ -373,6 +396,12 @@ main.addEventListener('change', async e => {
     document.querySelector('#case-second')?.focus({preventScroll:true});
     return;
   }
+  if (el.id === 'case-dimension' || el.id === 'personal-dimension') {
+    (el.id === 'case-dimension' ? researchState : prefs).dimension = el.value;
+    await render();
+    document.getElementById(el.id)?.focus({preventScroll:true});
+    return;
+  }
   if (el.id === 'category') prefs.category = el.value;
   else if (el.id === 'group') {
     if (locationParts()[0] === 'patterns') researchState.group = el.value;
@@ -479,6 +508,20 @@ main.addEventListener('submit', async e => {
   report('');
   const data = Object.fromEntries(new FormData(form));
   try {
+    if (form.classList.contains('observation-form')) {
+      const project = locationParts()[1];
+      const path = '/api/projects/' + project + '/books/' + form.dataset.book + '/observations/' + form.dataset.dimension;
+      await request(path,'PUT',{ observation:data.observation });
+      // Refresh the matrix without discarding edits in the other forms.
+      const saved = await request('/api/projects/' + project);
+      if (locationParts()[1] === project && locationParts()[2] === 'compare') {
+        const from = new DOMParser().parseFromString(personalComparison(saved.books,prefs.personalSelected),'text/html').querySelector('tbody');
+        const matrix = main.querySelector('.panel details tbody');
+        if (from && matrix) matrix.replaceChildren(...from.children);
+      }
+      report('观察已保存。');
+      return;
+    }
     if (form.id === 'account-form') {
       const mode = form.dataset.mode;
       if (mode !== 'login' && data.password !== data.confirmation) throw new Error('两次密码输入不同。');

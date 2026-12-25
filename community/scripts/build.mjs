@@ -53,6 +53,9 @@ for (const [code, { isbn, year, source, provider, kind }] of Object.entries(JSON
 
 const auth = await readFile(file('worker/auth.js'), 'utf8');
 const worker = await readFile(file('worker/index.js'), 'utf8');
+const dimensions = await import(new URL('comparison-dimensions.js', graphSource));
 await writeFile(file('dist/server/index.js'), 'const assets = ' + JSON.stringify(assets) +
-  ';\nconst bookCovers = ' + JSON.stringify(bookCovers) + ';\n' + auth + '\n' + worker);
+  ';\nconst bookCovers = ' + JSON.stringify(bookCovers) +
+  ';\nconst dimensionIds = new Set(' + JSON.stringify(dimensions.comparisonDimensions.map(d => d.id)) +
+  ');\n' + auth + '\n' + worker);
 await copyFile(file('.openai/hosting.json'), file('dist/.openai/hosting.json'));
