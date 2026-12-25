@@ -154,7 +154,7 @@ function exhibitionBooks(books) {
     <p class="muted">当前展示 ${visible.length} / ${books.length} 本</p>
     <div class="table exhibition-table"><table><thead>
       <tr><th scope="col">样本号</th><th scope="col">书名</th><th scope="col">研究分类</th><th scope="col">出版社</th><th scope="col">年份</th></tr>
-    </thead><tbody>${visible.map(book => `<tr><td>${esc(book.code)}</td><th scope="row">${esc(book.title)}</th>
+    </thead><tbody>${visible.map(book => `<tr><td>${esc(book.code)}</td><th scope="row"><a href="#book/${encodeURIComponent(book.code)}">${esc(book.title)}</a></th>
       <td>${esc(book.category)}</td><td>${esc(book.publisher)}</td><td>${esc(book.year)}</td></tr>`).join('')}</tbody></table></div>
     ${books.length ? '' : '<p>书目暂未载入。</p>'}</section>`;
 }

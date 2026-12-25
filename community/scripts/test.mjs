@@ -9,7 +9,12 @@ const read = path => readFile(new URL(path, root), 'utf8');
 const [source, auth, html, workspace, accounts] = await Promise.all(
   ['worker/index.js','worker/auth.js','worker/index.html','drizzle/0000_workspace.sql','drizzle/0001_invite_auth.sql'].map(read)
 );
-const fixture = 'const assets = ' + JSON.stringify({ '/':{type:'text/html',body:html} }) + ';\n' + auth + '\n' + source;
+const preview = { path:'/covers/B01.jpg', isbn:'9787548078685', year:'2021',
+  source:'https://example.com/b01', provider:'Example Press', kind:'正封' };
+const fixture = 'const assets = ' + JSON.stringify({
+  '/':{type:'text/html',body:html},
+  [preview.path]:{type:'image/jpeg',binary:true,body:'/9j/'}
+}) + ';\nconst bookCovers = ' + JSON.stringify({ B01:preview }) + ';\n' + auth + '\n' + source;
 const { default: worker } = await import('data:text/javascript;base64,' + Buffer.from(fixture).toString('base64'));
 
 function databaseFixture() {
@@ -143,4 +148,19 @@ test('the exhibition remains public and excludes source images and unpublished m
   });
   assert.deepEqual(await (await call('/api/me')).json(),{user:null});
   assert.equal((await call('/api/admin')).status,401);
+});
+
+test('only the matching edition receives its published cover and source', async () => {
+  const call = api({
+    EXHIBITION_BOOKS: JSON.stringify([
+      { code:'B01', title:'Sample', category:'Research', year:2021 },
+      { code:'B02', title:'Other', category:'Research', year:2021 }
+    ])
+  });
+  const { books } = await (await call('/api/exhibition')).json();
+  assert.deepEqual(books[0].cover, preview);
+  assert.equal(books[1].cover, undefined);
+  const image = await call(preview.path);
+  assert.equal(image.headers.get('content-type'), 'image/jpeg');
+  assert.deepEqual(new Uint8Array(await image.arrayBuffer()), new Uint8Array([255,216,255]));
 });

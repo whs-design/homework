@@ -31,7 +31,28 @@ const globe = (await readFile(new URL('globe.html',graphSource),'utf8'))
   .replace('href="./cover-study.html">真实封面比较 ↗', 'href="/#exhibition" target="_top">书目与封面对比');
 assets['/graph/globe.html'] = asset('globe.html',globe);
 
+// This directory contains only public web cover previews and their source references.
+const coverDir = file('published-covers/');
+const coverManifest = await readFile(new URL('manifest.json', coverDir), 'utf8')
+  .catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+    return '{}';
+  });
+const bookCovers = {};
+for (const [code, { isbn, year, source, provider, kind }] of Object.entries(JSON.parse(coverManifest))) {
+  if (!/^[A-Z]\d{2}$/.test(code) || !/^\d{13}$/.test(isbn) || !/^\d{4}$/.test(year)
+    || new URL(source).protocol !== 'https:') throw new Error('Invalid public cover: ' + code);
+  const path = '/covers/' + code + '.jpg';
+  const bytes = await readFile(new URL(code + '.jpg', coverDir));
+  if (bytes.length > 150_000 || bytes[0] !== 255 || bytes[1] !== 216) {
+    throw new Error('Invalid public JPEG preview: ' + code);
+  }
+  assets[path] = { type: 'image/jpeg', binary: true, body: bytes.toString('base64') };
+  bookCovers[code] = { path, isbn, year, source, provider, kind };
+}
+
 const auth = await readFile(file('worker/auth.js'), 'utf8');
 const worker = await readFile(file('worker/index.js'), 'utf8');
-await writeFile(file('dist/server/index.js'), 'const assets = ' + JSON.stringify(assets) + ';\n' + auth + '\n' + worker);
+await writeFile(file('dist/server/index.js'), 'const assets = ' + JSON.stringify(assets) +
+  ';\nconst bookCovers = ' + JSON.stringify(bookCovers) + ';\n' + auth + '\n' + worker);
 await copyFile(file('.openai/hosting.json'), file('dist/.openai/hosting.json'));

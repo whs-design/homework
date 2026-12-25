@@ -52,7 +52,9 @@ function seen(db, owner) {
 function exhibition(env) {
   const books = JSON.parse(env.EXHIBITION_BOOKS || '[]').map(row => ({
     code: String(row.code), title: String(row.title), category: String(row.category),
-    publisher: String(row.publisher ?? ''), year: row.year ?? ''
+    publisher: String(row.publisher ?? ''), year: row.year ?? '',
+    ...(Object.hasOwn(bookCovers, row.code) && String(row.year) === bookCovers[row.code].year
+      ? { cover: bookCovers[row.code] } : {})
   }));
   const covers = JSON.parse(env.EXHIBITION_COVERS || '[]')
     .filter(row => Number.isInteger(row.pixels) && Number.isInteger(row.red)
@@ -161,14 +163,15 @@ const worker = {
       if (path.startsWith('/api/')) return await api(request, env, path);
       const asset = Object.hasOwn(assets, path) ? assets[path] : null;
       if (request.method === 'GET' && asset) {
-        const headers = { ...responseHeaders, 'Content-Type': asset.type + '; charset=utf-8', 'Cache-Control': 'no-cache' };
+        const headers = { ...responseHeaders, 'Content-Type': asset.type + (asset.binary ? '' : '; charset=utf-8'), 'Cache-Control': 'no-cache' };
         if (path === '/') {
           headers['Content-Security-Policy'] = "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
         }
         if (path === '/graph/globe.html') {
           headers['Content-Security-Policy'] = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'";
         }
-        return new Response(asset.body, { headers });
+        const body = asset.binary ? Uint8Array.from(atob(asset.body), character => character.charCodeAt(0)) : asset.body;
+        return new Response(body, { headers });
       }
       return json({ error: '找不到这个页面。' }, 404);
     } catch (error) {

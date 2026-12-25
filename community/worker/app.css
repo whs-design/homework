@@ -68,7 +68,13 @@ main{min-height:70vh}.hero{position:relative;isolation:isolate;overflow:hidden;b
 .summary-tile h2 { line-height:1.35; font-size:1.05rem; }
 .summary-tile p { color:inherit; }
 .summary-tile .button { margin-top:4px; justify-self:start; }
-.book-profile { max-width:680px; }
+.book-profile { max-width:860px; display:flex; flex-wrap:wrap; align-items:start; gap:24px; }
+.book-profile > div { flex:1 1 240px; min-width:0; }
+.book-cover { flex:0 1 225px; margin:0; }
+.book-cover img { display:block; width:100%; max-height:330px; object-fit:contain; object-position:left center; border-radius:8px; }
+.book-cover figcaption, .cover-pending { font-size:.84rem; margin:10px 0 0; }
+.book-cover figcaption a { text-decoration:underline; text-underline-offset:3px; }
+.cover-pending { flex-basis:100%; }
 .book-profile dl { display:grid; grid-template-columns:auto 1fr; gap:8px 20px; }
 .book-profile dt { font-weight:650; }
 .book-profile dd { margin:0; }

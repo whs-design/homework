@@ -12,7 +12,9 @@
 
 ## 长征研究展厅
 
-展厅只使用发布配置中的 `EXHIBITION_BOOKS` 和 `EXHIBITION_COVERS`。前者是书目数组，每项包含 `code,title,category,publisher,year`。后者是封面测量数组，每项包含 `title,category,red,pixels`。接口只返回这些字段。它不读研究数据库，也不接受图片、研究说明或附件。
+书目配置 `EXHIBITION_BOOKS` 提供 `code,title,category,publisher,year`。`EXHIBITION_COVERS` 单独提供书展封面测量数据，每项包含 `title,category,red,pixels`。
+
+如需部署样本书架的网上封面，在发布项目的 `published-covers/` 目录添加公开来源的 JPEG 预览图（例如 `J05.jpg`）和 `manifest.json`。清单以样本编号为键，每项包含 `isbn,year,source,provider,kind`。构建时只打包清单列出的图片，书架只显示样本编号和出版年匹配的版本。论文数据库、用户拍摄原图及研究附件保存在本机。
 
 ## 账号部署
 
