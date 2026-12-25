@@ -9,7 +9,7 @@ const read = path => readFile(new URL(path, root), 'utf8');
 const [source, auth, html, workspace, accounts] = await Promise.all(
   ['worker/index.js','worker/auth.js','worker/index.html','drizzle/0000_workspace.sql','drizzle/0001_invite_auth.sql'].map(read)
 );
-const fixture = 'const assets = ' + JSON.stringify({ html }) + ';\n' + auth + '\n' + source;
+const fixture = 'const assets = ' + JSON.stringify({ '/':{type:'text/html',body:html} }) + ';\n' + auth + '\n' + source;
 const { default: worker } = await import('data:text/javascript;base64,' + Buffer.from(fixture).toString('base64'));
 
 function databaseFixture() {
@@ -64,7 +64,7 @@ test('first-use admin, one-use invitations, sessions, private projects and usage
   const { DB, database } = databaseFixture();
   const call = api({ ...config, DB });
   try {
-    assert.match(await (await call('/')).text(), /免登录体验/);
+    assert.match(await (await call('/')).text(), /球形知识图谱/);
     assert.equal((await call('/api/admin',{injected:'old-admin'})).status,401);
     assert.equal((await post(call,'/api/auth/setup',{code:'ff'.repeat(24),password})).status,403);
     const admin = await post(call,'/api/auth/setup',{code:setupCode,password});

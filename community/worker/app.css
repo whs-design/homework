@@ -53,3 +53,10 @@ main{min-height:70vh}.hero{position:relative;isolation:isolate;overflow:hidden;b
 .invite-code { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; }
 .invite-code label { flex: 1 1 235px; }
 .invite-row { justify-content: space-between; }
+
+#research-graph {
+  display: block;
+  width: 100%;
+  min-height: 650px;
+  border: 0;
+}

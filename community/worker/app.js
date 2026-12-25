@@ -8,6 +8,7 @@ const paths = {
   research: ['开展课题研究', '将样本放入项目，编码并查看组内分布。']
 };
 const features = {
+  graph: '球形知识图谱',
   'demo-shelf': '演示书架', 'demo-compare': '演示对比', 'demo-analysis': '演示分析',
   project: '创建项目', book: '录入或编辑样本', compare: '个人对比', analysis: '个人分析', export: '项目导出'
 };
@@ -53,11 +54,7 @@ function count(feature) {
 }
 
 function home() {
-  return document.querySelector('#hero-template').innerHTML + `<section class="home-paths" aria-label="按需求开始">
-    ${Object.entries(paths).map(([id, [title, description]], index) => `
-      <article class="path-card"><span class="path-symbol" aria-hidden="true">${['▥','◫','▤'][index]}</span>
-      <h2>${title}</h2><p>${description}</p><a href="#${id === 'research' ? 'analysis' : id}">${['浏览样本','打开比较','查看分布'][index]}</a></article>`).join('')}
-    </section>`;
+  return '<iframe id="research-graph" src="/graph/globe.html" title="长征主题图书知识图谱"></iframe>';
 }
 
 function shelf() {
@@ -261,7 +258,7 @@ async function render(visit = false) {
   const nav = route === 'project' || route === 'admin' ? 'workspace' : route === 'analysis' ? 'compare' : route;
   document.querySelectorAll('.top nav a').forEach(a => a.setAttribute('aria-current', a.hash === '#' + nav ? 'page' : 'false'));
   account.innerHTML = user
-    ? `<span>${esc(user.username)}</span>${user.admin ? '<a href="#admin">管理后台</a>' : ''}<button class="button" id="logout">退出</button>`
+    ? `<span>${esc(user.username)}</span>${user.admin ? '<a href="#admin">管理后台</a>' : ''}<a href="#workspace">我的工作区</a><button class="button" id="logout">退出</button>`
     : '<a class="button" href="#workspace">登录</a>';
   try {
     let html;
@@ -276,6 +273,7 @@ async function render(visit = false) {
     else html = home();
     if (version !== pageVersion) return;
     main.innerHTML = html;
+    if (visit && route === 'home') count('graph');
     if (visit && ['shelf','compare','analysis'].includes(route)) count('demo-' + route);
     if (visit && route === 'project' && ['compare','analysis'].includes(view)) count(view);
   } catch (error) {
@@ -434,11 +432,12 @@ main.addEventListener('submit', async e => {
   }
 });
 
-const hero = document.createElement('template');
-const objects = '<div class="hero-objects" aria-hidden="true">' + [sample[2], sample[0]].map(cover).join('') + '</div>';
-hero.id = 'hero-template';
-hero.innerHTML = main.innerHTML.replace('</div>','<a class="button outline" href="#exhibition">长征研究展厅</a></div>' + objects) +
-  '<span class="hero-caption">书目整理 · 样本对照 · 视觉编码</span>';
-document.body.append(hero);
+window.addEventListener('message', event => {
+  const frame = document.querySelector('#research-graph');
+  if (event.origin !== location.origin || event.source !== frame?.contentWindow
+    || event.data?.type !== 'scholarspace:graph-height') return;
+  const height = event.data.height;
+  if (Number.isInteger(height) && height >= 260 && height <= 12_000) frame.style.height = height + 'px';
+});
 window.addEventListener('hashchange', () => { report(''); render(true); window.scrollTo(0,0); });
 request('/api/me').then(data => { user = data.user; }).catch(() => {}).finally(() => render(true));

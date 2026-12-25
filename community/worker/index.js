@@ -1,6 +1,6 @@
 const purposes = new Set(['shelf', 'compare', 'research']);
 const colors = new Set(['朱红', '墨黑', '暖白', '金赭', '青蓝', '未编码']);
-const tracked = new Set(['demo-shelf', 'demo-compare', 'demo-analysis', 'compare', 'analysis', 'export']);
+const tracked = new Set(['graph', 'demo-shelf', 'demo-compare', 'demo-analysis', 'compare', 'analysis', 'export']);
 const responseHeaders = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'same-origin',
@@ -159,12 +159,13 @@ const worker = {
     const path = new URL(request.url).pathname;
     try {
       if (path.startsWith('/api/')) return await api(request, env, path);
-      const asset = { '/': ['html', 'text/html'], '/app.css': ['css', 'text/css'], '/app.js': ['js', 'text/javascript'] }[path];
+      const asset = Object.hasOwn(assets, path) ? assets[path] : null;
       if (request.method === 'GET' && asset) {
-        const [kind, type] = asset;
-        return new Response(assets[kind], {
-          headers: { ...responseHeaders, 'Content-Type': type + '; charset=utf-8', 'Cache-Control': 'no-cache' }
-        });
+        const headers = { ...responseHeaders, 'Content-Type': asset.type + '; charset=utf-8', 'Cache-Control': 'no-cache' };
+        if (path === '/graph/globe.html') {
+          headers['Content-Security-Policy'] = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'";
+        }
+        return new Response(asset.body, { headers });
       }
       return json({ error: '找不到这个页面。' }, 404);
     } catch (error) {

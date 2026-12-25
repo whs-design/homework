@@ -49,6 +49,11 @@ export function globeData(input, part = '') {
           assets: [],
         });
       }
+      if (input.publicExhibition) {
+        add('publication', '出版社', 'attr:publisher', book.publisher, book.id, {
+          type: '书目著录', assets: [],
+        });
+      }
       for (const [key, label] of [
         ['editorial', '编辑定位'],
         ['task', '叙事任务'],

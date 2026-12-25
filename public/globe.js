@@ -5,6 +5,7 @@ import { featureLocations, GlobeScene } from './globe-scene.js';
 
 const $ = (id) => document.getElementById(id);
 const query = new URLSearchParams(location.search);
+const publicExhibition = document.body.hasAttribute('data-public-exhibition');
 const offline = document.body.hasAttribute('data-offline') || location.protocol === 'file:';
 const state = { source: '', selected: [], layer: '', part: '', active: '', search: '' };
 let project = null,
@@ -39,7 +40,7 @@ function setSource(source, writeURL = true) {
   document
     .querySelectorAll('[data-source]')
     .forEach((b) => b.setAttribute('aria-pressed', b.dataset.source === source));
-  if (writeURL && !offline) {
+  if (writeURL && !offline && !publicExhibition) {
     const url = new URL(location);
     url.searchParams.set('source', source);
     if (project) url.searchParams.set('project', project.project.id);
@@ -56,6 +57,7 @@ function setSource(source, writeURL = true) {
     source === 'demo'
       ? demoCaseData
       : {
+          publicExhibition,
           books: project?.records.filter((r) => r.kind === 'book') || [],
           records: project?.records || [],
           reviewed: project?.reviewedValues || {},
@@ -65,6 +67,7 @@ function setSource(source, writeURL = true) {
   Object.assign(state, { selected: [], layer: '', part: '', active: '', search: '' });
   $('search').value = '';
   const parts = [...new Set([...assets.values()].map((a) => a.category).filter(Boolean))];
+  $('part').disabled = publicExhibition && source === 'project';
   $('part').innerHTML =
     '<option value="">整本书 · 全部部位</option>' +
     parts.map((p) => '<option>' + esc(p) + '</option>').join('');
@@ -76,14 +79,16 @@ function setSource(source, writeURL = true) {
   $('project-name').textContent =
     source === 'demo'
       ? '模拟演示 · 三本样例书的出版属性与跨页编码'
-      : [
+      : publicExhibition
+        ? input.books.length + ' 本研究书目 · 按分类、出版年份和出版社探索'
+        : [
           project?.project.title || '当前项目',
           project?.project.target ? '计划 ' + project.project.target + ' 本' : '',
           input.books.length + ' 本已入库',
         ]
           .filter(Boolean)
           .join(' · ');
-  $('source-label').textContent = source === 'demo' ? '模拟数据' : '项目数据';
+  $('source-label').textContent = source === 'demo' ? '模拟数据' : publicExhibition ? '公开书目' : '项目数据';
   scene.reset();
   render();
 }
@@ -252,9 +257,7 @@ function renderDetail() {
     '</h3>' +
     '<p class="meta">关联 ' +
     f.members.length +
-    ' 本书 · ' +
-    refAssets.size +
-    ' 张图版' +
+    (publicExhibition && state.source === 'project' ? ' 本书 · 公开书目关系' : ' 本书 · ' + refAssets.size + ' 张图版') +
     (featureTag(f) ? ' · ' + esc(featureTag(f)) : '') +
     '</p>' +
     rows.map(([id, refs]) => evidenceRow(id, refs)).join('');
@@ -369,14 +372,24 @@ async function openSource(source, writeURL=true) {
     $('status').hidden = false;
     $('status').textContent = '正在读取研究项目…';
     try {
-      let id = query.get('project');
-      if (!id) {
-        try { id = localStorage.getItem('scholarspace:project'); } catch { /* Storage is optional. */ }
+      if (publicExhibition) {
+        const exhibition = await read('/api/exhibition');
+        const records = exhibition.books.map(book => ({
+          id: 'exhibition-' + book.code, kind: 'book', code: book.code, title: book.title,
+          category: book.category, year: book.year, publisher: book.publisher
+        }));
+        if (request !== openRequest) return;
+        project = { records, reviewedValues: {} };
+      } else {
+        let id = query.get('project');
+        if (!id) {
+          try { id = localStorage.getItem('scholarspace:project'); } catch { /* Storage is optional. */ }
+        }
+        if (!id) id = (await read('/api/projects'))[0]?.id;
+        const data = id ? await read('/api/projects/'+encodeURIComponent(id)) : null;
+        if (request !== openRequest) return;
+        project = data;
       }
-      if (!id) id = (await read('/api/projects'))[0]?.id;
-      const data = id ? await read('/api/projects/'+encodeURIComponent(id)) : null;
-      if (request !== openRequest) return;
-      project = data;
       projectError = '';
     } catch (error) {
       if (request !== openRequest) return;
@@ -386,4 +399,4 @@ async function openSource(source, writeURL=true) {
   const hasData = project?.records.some(r=>r.kind==='book');
   setSource(source==='project' || hasData || projectError ? 'project' : 'demo',writeURL);
 }
-openSource(query.get('source'),false);
+openSource(publicExhibition ? 'project' : query.get('source'),false);
