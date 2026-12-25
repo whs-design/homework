@@ -5,14 +5,14 @@ const file = path => new URL(path, root);
 const graphSource = new URL(process.argv.includes('--staged-graph') ? './graph-source/' : '../public/', root);
 const graphFiles = [
   'theme.css', 'standalone-theme.js', 'globe.css', 'globe-entry.js', 'globe.js', 'globe-data.js',
-  'globe-scene.js', 'atlas-data.js', 'cross-case-data.js', 'cross-case-demo.js', 'book-study.js', 'ui.js', 'mark.svg'
+  'globe-scene.js', 'atlas-data.js', 'cross-case-data.js', 'cross-case-demo.js', 'book-study.js', 'ui.js', 'mark.svg', 'workspace.js', 'studio.css', 'comparison-dimensions.js'
 ];
 const types = { js:'text/javascript', css:'text/css', html:'text/html', svg:'image/svg+xml' };
 const asset = (name, body) => ({ type:types[name.split('.').at(-1)], body });
 
 await Promise.all([mkdir(file('dist/server/'), {recursive:true}), mkdir(file('dist/.openai/'), {recursive:true})]);
 const assets = Object.fromEntries(await Promise.all(Object.entries({
-  '/':'index.html', '/app.css':'app.css', '/app.js':'app.js', '/graph/graph-frame.js':'graph-frame.js'
+  '/':'index.html', '/app.css':'app.css', '/app.js':'app.js', '/graph/graph-frame.js':'graph-frame.js', '/research.js':'research.js'
 }).map(async ([url,name]) => [url, asset(name,await readFile(file('worker/'+name),'utf8'))])));
 for (const name of graphFiles) {
   assets['/graph/'+name] = asset(name, await readFile(new URL(name,graphSource),'utf8'));

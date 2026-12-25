@@ -6,24 +6,29 @@ import {groupBy} from './atlas-data.js';
 const labels='WKRJQ';
 const surfaces=['#82493d','#576756','#9e6e50','#565970','#856849'];
 
-function shelfBook(book,t,index){
+function shelfBook(book,t,index,bookHref){
   const cover=t.assets(book.id).find(image=>image.category==='封面');
   const position=categories.indexOf(book.category);
   const content=cover?'<img src="'+t.file(cover.id,'?thumb')+'" alt="" loading="lazy">':
     '<div class="index-face"><span class="cover-code">'+esc(book.code||'档案')+'</span><span class="cover-title">'+esc(book.title)+'</span><span class="cover-year">'+esc(book.year||'')+'</span></div>';
-  return '<a class="shelf-book" href="#archive/'+esc(book.id)+'" title="'+esc(book.title)+'" aria-label="'+esc([book.code,book.title,cover?'已归档封面':'档案书册'].filter(Boolean).join('，'))+'" style="--book:'+surfaces[Math.max(0,position)]+';--slope:'+(index%3===0?-15:-11)+'deg"><div class="book-object"><div class="book-fore"></div><div class="book-spine"></div><div class="book-front">'+content+'</div></div><div class="shelf-caption"><strong>'+esc(book.title)+'</strong><span>'+esc([book.code,book.year].filter(Boolean).join(' · '))+(book.pilotEnabled?' <span class="pilot-indicator" title="预编码" aria-label="预编码"></span>':'')+'</span></div></a>';
+  return '<a class="shelf-book" href="'+esc(bookHref(book))+'" title="'+esc(book.title)+'" aria-label="'+esc([book.code,book.title,cover?'已归档封面':'档案书册'].filter(Boolean).join('，'))+'" style="--book:'+surfaces[Math.max(0,position)]+';--slope:'+(index%3===0?-15:-11)+'deg"><div class="book-object"><div class="book-fore"></div><div class="book-spine"></div><div class="book-front">'+content+'</div></div><div class="shelf-caption"><strong>'+esc(book.title)+'</strong><span>'+esc([book.code,book.year].filter(Boolean).join(' · '))+(book.pilotEnabled?' <span class="pilot-indicator" title="预编码" aria-label="预编码"></span>':'')+'</span></div></a>';
 }
 
-export function archiveShelf(books,t){
+export function archiveShelf(books,t,bookHref=book=>'#archive/'+encodeURIComponent(book.id)){
   const groups=groupBy(books,b=>b.category||'未分类');
   return '<div class="shelf-gallery">'+[...groups].map(([category,group])=>{
     const index=categories.indexOf(category);
     const color=categoryColors[Math.max(0,index)];
-    return '<section class="shelf-row" style="--section-color:'+color+'" aria-label="'+esc(category)+'"><div class="shelf-row-label"><span class="catalog-letter">'+esc(labels[index]||'·')+'</span><div><h2>'+esc(category)+'</h2><p>'+group.length+' 本</p></div></div><div class="shelf-run">'+group.map((book,i)=>shelfBook(book,t,i)).join('')+'</div></section>';
+    return '<section class="shelf-row" style="--section-color:'+color+'" aria-label="'+esc(category)+'"><div class="shelf-row-label"><span class="catalog-letter">'+esc(labels[index]||'·')+'</span><div><h2>'+esc(category)+'</h2><p>'+group.length+' 本</p></div></div><div class="shelf-run">'+group.map((book,i)=>shelfBook(book,t,i,bookHref)).join('')+'</div></section>';
   }).join('')+'</div>';
 }
 
-export function archiveWall(books,t,focused){
+export function archiveWall(books,t,focused,{
+  bookHref=book=>'#archive/'+encodeURIComponent(book.id),
+  graphHref=book=>'#graph/'+encodeURIComponent(book.id),
+  placeholder='封面待采集',
+  galleryLabel='按类别浏览封面'
+}={}){
   const active=books.find(book=>book.id===focused)||books.find(book=>t.assets(book.id).some(asset=>asset.category==='封面'))||books[0];
   const cover=t.assets(active.id).find(asset=>asset.category==='封面');
   const index=books.indexOf(active);
@@ -34,16 +39,16 @@ export function archiveWall(books,t,focused){
   const stageBook=book=>{
     if(book!==active)return '<button type="button" class="stage-spine" data-act="wall-book" data-value="'+esc(book.id)+'" title="'+esc(book.title)+'" aria-label="'+bookTitle(book)+'" style="--cloth:'+cloth(book)+'"><span>'+esc(book.title)+'</span><small>'+esc(book.code||'')+'</small></button>';
     const face=cover?'<img src="'+t.file(cover.id,'?thumb')+'" alt="'+esc(active.title+'封面')+'">':
-      '<span class="stage-placeholder"><small>封面待采集</small><b>'+esc(active.title)+'</b></span>';
-    return '<a class="stage-book" href="#archive/'+esc(book.id)+'" aria-label="'+esc('打开 '+book.title)+'" style="--cloth:'+cloth(book)+'"><span class="stage-volume"><span class="stage-front">'+face+'</span><span class="stage-pages" aria-hidden="true"></span><span class="stage-binding" aria-hidden="true"></span></span></a>';
+      '<span class="stage-placeholder"><small>'+esc(placeholder)+'</small><b>'+esc(active.title)+'</b></span>';
+    return '<a class="stage-book" href="'+esc(bookHref(book))+'" aria-label="'+esc('打开 '+book.title)+'" style="--cloth:'+cloth(book)+'"><span class="stage-volume"><span class="stage-front">'+face+'</span><span class="stage-pages" aria-hidden="true"></span><span class="stage-binding" aria-hidden="true"></span></span></a>';
   };
   return '<section class="catalog-stage ribbon-surface" aria-label="立体样本书架"><div class="catalog-stage-top"><span>'+esc(active.category||'未分类')+'</span><span>'+String(index+1).padStart(2,'0')+' / '+String(books.length).padStart(2,'0')+'</span></div>'+
     '<div class="stage-scroller" aria-label="按书脊选书" tabindex="0"><div class="catalog-books">'+ordered.map(stageBook).join('')+'</div></div>'+
     '<div class="catalog-focus"><div class="catalog-turn">'+(books.length>1?button('上一本','wall-book','chevron-left','',books[(index+books.length-1)%books.length].id):'')+'</div>'+
     '<div class="catalog-caption" aria-live="polite"><div class="caption-title"><h2>'+esc(active.title)+'</h2></div><p>'+esc([active.code,active.year,active.publisher].filter(Boolean).join(' · '))+'</p>'+
-    '<div class="actions">'+link('打开图书档案','#archive/'+active.id,'book-open','primary')+link('查看图谱','#graph/'+active.id,'network')+'</div></div>'+
+    '<div class="actions">'+link('打开图书档案',bookHref(active),'book-open','primary')+link('查看图谱',graphHref(active),'network')+'</div></div>'+
     '<div class="catalog-turn">'+(books.length>1?button('下一本','wall-book','chevron-right','',books[(index+1)%books.length].id):'')+'</div></div></section>'+
-    '<details class="section grouped-shelf"><summary>按类别浏览封面</summary>'+archiveShelf(books,t)+'</details>';
+    '<details class="section grouped-shelf"><summary>'+esc(galleryLabel)+'</summary>'+archiveShelf(books,t,bookHref)+'</details>';
 }
 
 export function selectedVisualAssets(state,t){

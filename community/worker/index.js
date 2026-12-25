@@ -1,6 +1,6 @@
 const purposes = new Set(['shelf', 'compare', 'research']);
 const colors = new Set(['朱红', '墨黑', '暖白', '金赭', '青蓝', '未编码']);
-const tracked = new Set(['graph', 'demo-shelf', 'demo-compare', 'demo-analysis', 'compare', 'analysis', 'export']);
+const tracked = new Set(['graph', 'research-shelf', 'research-analysis', 'demo-shelf', 'demo-compare', 'demo-analysis', 'compare', 'analysis', 'export']);
 const responseHeaders = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'same-origin',
@@ -162,6 +162,9 @@ const worker = {
       const asset = Object.hasOwn(assets, path) ? assets[path] : null;
       if (request.method === 'GET' && asset) {
         const headers = { ...responseHeaders, 'Content-Type': asset.type + '; charset=utf-8', 'Cache-Control': 'no-cache' };
+        if (path === '/') {
+          headers['Content-Security-Policy'] = "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+        }
         if (path === '/graph/globe.html') {
           headers['Content-Security-Policy'] = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'";
         }

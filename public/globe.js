@@ -65,6 +65,10 @@ function setSource(source, writeURL = true) {
   bookMap = new Map(input.books.map((b) => [b.id, b]));
   assets = new Map(input.records.filter((r) => r.kind === 'asset').map((a) => [a.id, a]));
   Object.assign(state, { selected: [], layer: '', part: '', active: '', search: '' });
+  if (publicExhibition && source === 'project') {
+    const bookId = 'exhibition-' + query.get('book');
+    if (bookMap.has(bookId)) state.selected = [bookId];
+  }
   $('search').value = '';
   const parts = [...new Set([...assets.values()].map((a) => a.category).filter(Boolean))];
   $('part').disabled = publicExhibition && source === 'project';

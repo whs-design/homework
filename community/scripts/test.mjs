@@ -64,7 +64,7 @@ test('first-use admin, one-use invitations, sessions, private projects and usage
   const { DB, database } = databaseFixture();
   const call = api({ ...config, DB });
   try {
-    assert.match(await (await call('/')).text(), /球形知识图谱/);
+    assert.match(await (await call('/')).text(), /样本书架/);
     assert.equal((await call('/api/admin',{injected:'old-admin'})).status,401);
     assert.equal((await post(call,'/api/auth/setup',{code:'ff'.repeat(24),password})).status,403);
     const admin = await post(call,'/api/auth/setup',{code:setupCode,password});

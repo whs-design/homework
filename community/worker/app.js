@@ -1,3 +1,4 @@
+import { researchShelf, researchBook, researchCases } from '/research.js';
 const main = document.querySelector('#main');
 const account = document.querySelector('#account');
 const notice = document.querySelector('#notice');
@@ -9,6 +10,8 @@ const paths = {
 };
 const features = {
   graph: '球形知识图谱',
+  'research-shelf': '研究样本书架',
+  'research-analysis': '研究比较与分析',
   'demo-shelf': '演示书架', 'demo-compare': '演示对比', 'demo-analysis': '演示分析',
   project: '创建项目', book: '录入或编辑样本', compare: '个人对比', analysis: '个人分析', export: '项目导出'
 };
@@ -24,6 +27,8 @@ const prefs = { query: '', category: '', selected: [0, 1], group: 'color', perso
 let user = null;
 let newInvite = '';
 let exhibitionData;
+let exhibitionRequest;
+const researchState = { category:'', query:'', focus:'', second:'', group:'category' };
 let exhibitionCategory = '';
 let coverThreshold = 10;
 let coverPair = [0, 1];
@@ -53,8 +58,42 @@ function count(feature) {
   if (user?.purpose) request('/api/usage', 'POST', { feature }).catch(() => {});
 }
 
-function home() {
-  return '<iframe id="research-graph" src="/graph/globe.html" title="长征主题图书知识图谱"></iframe>';
+async function readExhibition() {
+  if (!exhibitionData) {
+    exhibitionRequest ??= request('/api/exhibition').finally(() => { exhibitionRequest = null; });
+    exhibitionData = await exhibitionRequest;
+  }
+  return exhibitionData;
+}
+
+async function home() {
+  return researchShelf(await readExhibition(),researchState);
+}
+
+function graph(code) {
+  const url = '/graph/globe.html' + (code ? '?book='+encodeURIComponent(code) : '');
+  return `<iframe id="research-graph" src="${url}" title="长征主题图书知识图谱"></iframe>`;
+}
+
+function researchTabs(route) {
+  const links = [['cases','两书并排'],['patterns','样本分布'],['exhibition','封面对比']];
+  return `<nav class="tabs" aria-label="比较分析视图">${links.map(([id,label])=>`
+    <a aria-current="${id===route?'page':'false'}" href="#${id}">${label}</a>`).join('')}</nav>`;
+}
+
+async function researchAnalysis(route, code) {
+  const {books} = await readExhibition();
+  if (route === 'patterns') return head('比较与分析','从 25 本研究书目观察类别、年份和出版社分布。') +
+    researchTabs(route) + analysis(books,researchState.group,true);
+  const first = books.find(book=>book.code===code) ?? books[0];
+  const second = books.find(book=>book.code===researchState.second && book!==first) ?? books.find(book=>book!==first);
+  return head('比较与分析','选择研究样本逐项对照。') + researchTabs(route) + researchCases(books,[first,second]);
+}
+
+function centerShelf() {
+  const stage = main.querySelector('.stage-scroller');
+  const book = stage?.querySelector('.stage-book');
+  if (book) stage.scrollLeft = book.offsetLeft + (book.offsetWidth-stage.clientWidth)/2;
 }
 
 function shelf() {
@@ -70,7 +109,7 @@ function shelf() {
       <button class="button" data-select="${b.id}" aria-pressed="${prefs.selected.includes(b.id)}">${prefs.selected.includes(b.id) ? '已选入比较' : '加入比较'}</button></article>`).join('') || '<p>没有符合筛选条件的样本。</p>'}</div>`;
 }
 
-function analysis(books, group = 'color') {
+function analysis(books, group = 'color', research = false) {
   const counts = new Map();
   for (const b of books) {
     const value = group === 'categoryColor'
@@ -78,8 +117,10 @@ function analysis(books, group = 'color') {
       : b[group] && b[group] !== '未编码' ? b[group] : '未填写';
     counts.set(value, (counts.get(value) || 0) + 1);
   }
+  const groups = research ? [['category','图书类别'],['year','出版年份'],['publisher','出版社']]
+    : [['color','主色编码'],['year','出版年份'],['category','图书类别'],['categoryColor','类别 × 主色']];
   return `<section class="panel"><h2>样本分布</h2>
-    <label>统计维度<select id="group">${[['color','主色编码'],['year','出版年份'],['category','图书类别'],['categoryColor','类别 × 主色']].map(([v,t]) => option(v,group,t)).join('')}</select></label>
+    <label>统计维度<select id="group">${groups.map(([v,t]) => option(v,group,t)).join('')}</select></label>
     <p class="muted">统计单位为图书，分母为当前 ${books.length} 本样本，包含未填写的记录。</p>
     <div class="bars">${[...counts].sort((a,b) => b[1]-a[1]).map(([value, n]) => `
       <div><span>${esc(value)}</span><progress value="${n}" max="${books.length}" aria-label="${esc(value)}"></progress><b>${n} / ${books.length}</b></div>`).join('') || '<p>添加图书后查看样本分布。</p>'}</div></section>`;
@@ -149,11 +190,10 @@ function exhibitionCovers(covers) {
 }
 
 async function exhibition() {
-  exhibitionData ??= await request('/api/exhibition');
-  const { books, covers } = exhibitionData;
+  const { books, covers } = await readExhibition();
   const count = new Set(books.map(book => book.category)).size;
   return head('长征研究展厅', `研究书目 ${books.length} 本 · ${count} 个研究分类 · 书展封面对比 ${covers.length} 张`) +
-    '<div class="exhibition-grid">' + exhibitionBooks(books) + exhibitionCovers(covers) + '</div>';
+    researchTabs('exhibition') + '<div class="exhibition-grid">' + exhibitionBooks(books) + exhibitionCovers(covers) + '</div>';
 }
 
 function directions(current) {
@@ -255,7 +295,8 @@ const locationParts = () => (location.hash.slice(1) || 'home').split('/');
 async function render(visit = false) {
   const version = ++pageVersion;
   const [route, id, view = 'shelf', editing] = locationParts();
-  const nav = route === 'project' || route === 'admin' ? 'workspace' : route === 'analysis' ? 'compare' : route;
+  const researchRoute = ['cases','patterns','exhibition'].includes(route);
+  const nav = route === 'book' ? 'home' : researchRoute ? 'cases' : route === 'project' || route === 'admin' ? 'workspace' : route === 'analysis' ? 'compare' : route;
   document.querySelectorAll('.top nav a').forEach(a => a.setAttribute('aria-current', a.hash === '#' + nav ? 'page' : 'false'));
   account.innerHTML = user
     ? `<span>${esc(user.username)}</span>${user.admin ? '<a href="#admin">管理后台</a>' : ''}<a href="#workspace">我的工作区</a><button class="button" id="logout">退出</button>`
@@ -264,16 +305,27 @@ async function render(visit = false) {
     let html;
     if (route === 'shelf') html = shelf();
     else if (route === 'compare' || route === 'analysis') html = preview(route);
+    else if (route === 'graph') html = graph(id);
+    else if (route === 'cases' || route === 'patterns') html = await researchAnalysis(route,id);
+    else if (route === 'book') {
+      const {books} = await readExhibition();
+      const book = books.find(row=>row.code===id);
+      if (!book) throw new Error('找不到这个样本。');
+      html = researchBook(book);
+    }
     else if (route === 'exhibition') html = await exhibition();
     else if (route === 'setup') html = user ? await workspace() : accountForm('setup');
     else if (route === 'register') html = user ? await workspace() : accountForm('register');
     else if (route === 'workspace') html = await workspace();
     else if (route === 'project') html = await project(id,view,editing);
     else if (route === 'admin') html = await admin();
-    else html = home();
+    else html = await home();
     if (version !== pageVersion) return;
     main.innerHTML = html;
-    if (visit && route === 'home') count('graph');
+    if (route === 'home') centerShelf();
+    if (visit && route === 'home') count('research-shelf');
+    if (visit && route === 'graph') count('graph');
+    if (visit && researchRoute) count('research-analysis');
     if (visit && ['shelf','compare','analysis'].includes(route)) count('demo-' + route);
     if (visit && route === 'project' && ['compare','analysis'].includes(view)) count(view);
   } catch (error) {
@@ -282,6 +334,13 @@ async function render(visit = false) {
 }
 
 main.addEventListener('input', e => {
+  if (e.target.id === 'research-query') {
+    researchState.query = e.target.value;
+    const result = new DOMParser().parseFromString(researchShelf(exhibitionData,researchState),'text/html');
+    main.querySelector('#research-shelf-content').replaceChildren(...result.querySelector('#research-shelf-content').children);
+    centerShelf();
+    return;
+  }
   if (e.target.id === 'cover-threshold') {
     coverThreshold = Number(e.target.value);
     const updated = new DOMParser().parseFromString(exhibitionCovers(exhibitionData.covers), 'text/html');
@@ -304,8 +363,21 @@ main.addEventListener('change', async e => {
     document.getElementById(el.id)?.focus({ preventScroll: true });
     return;
   }
+  if (el.id === 'case-first') {
+    location.hash = '#cases/'+encodeURIComponent(el.value);
+    return;
+  }
+  if (el.id === 'case-second') {
+    researchState.second = el.value;
+    await render();
+    document.querySelector('#case-second')?.focus({preventScroll:true});
+    return;
+  }
   if (el.id === 'category') prefs.category = el.value;
-  else if (el.id === 'group') prefs.group = el.value;
+  else if (el.id === 'group') {
+    if (locationParts()[0] === 'patterns') researchState.group = el.value;
+    else prefs.group = el.value;
+  }
   else if (el.dataset.choice != null) {
     const demo = locationParts()[0] === 'compare';
     const key = demo ? 'selected' : 'personalSelected';
@@ -338,6 +410,21 @@ account.addEventListener('click', async e => {
 main.addEventListener('click', async e => {
   const button = e.target.closest('button');
   if (!button) return;
+  if (button.dataset.act === 'wall-book') {
+    researchState.focus = button.dataset.value;
+    const fromSpine = button.classList.contains('stage-spine');
+    const previous = button.textContent === '上一本';
+    await render();
+    (fromSpine ? main.querySelector('.stage-book') :
+      main.querySelectorAll('.catalog-turn button')[previous?0:1])?.focus({preventScroll:true});
+    return;
+  }
+  if (Object.hasOwn(button.dataset,'researchCategory')) {
+    researchState.category = button.dataset.researchCategory;
+    await render();
+    main.querySelector('.catalog-tabs [aria-pressed=true]')?.focus({preventScroll:true});
+    return;
+  }
   if (button.dataset.select != null) {
     const id = Number(button.dataset.select);
     if (!prefs.selected.includes(id) && prefs.selected.length >= 4) {

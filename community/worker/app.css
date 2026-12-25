@@ -60,3 +60,18 @@ main{min-height:70vh}.hero{position:relative;isolation:isolate;overflow:hidden;b
   min-height: 650px;
   border: 0;
 }
+
+.shelf-intro .eyebrow { color: var(--accent) !important; }
+.actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.grouped-shelf { margin:16px 0; }
+.stage-spine { font-weight:600; }
+.summary-tile h2 { line-height:1.35; font-size:1.05rem; }
+.summary-tile p { color:inherit; }
+.summary-tile .button { margin-top:4px; justify-self:start; }
+.book-profile { max-width:680px; }
+.book-profile dl { display:grid; grid-template-columns:auto 1fr; gap:8px 20px; }
+.book-profile dt { font-weight:650; }
+.book-profile dd { margin:0; }
+@media(max-width:540px) {
+  .shelf-summary { grid-template-columns:1fr; }
+}
